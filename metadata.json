@@ -1,0 +1,6 @@
+{
+  "name": "BIODEX — Jardins du vivant",
+  "description": "Gagne des étoiles en match-3, restaure un jardin vivant, découvre 12 espèces réelles dans ton Biodex et aménage ton premier petit rucher.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

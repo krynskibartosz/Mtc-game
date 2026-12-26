@@ -1,0 +1,537 @@
+BIODEX — Jardins du vivant
+
+Prompt maître pour Google AI Studio
+
+Version préparée le 26 décembre 2026. Nom de travail provisoire. Ce document est une commande de réalisation : construis le jeu décrit, en plusieurs passes cohérentes dans le projet, jusqu’à une version jouable. Les documents et planches visuelles joints constituent les références du projet.
+
+1. Intention et direction à respecter
+
+Tu interviens comme une équipe expérimentée de game design casual mobile, programmation de jeux web, illustration 2D et conception d’interfaces de jeu.
+
+Crée un jeu de match-3 et de restauration de jardin, en français, très proche de Gardenscapes dans sa structure, ses interactions, sa mise en scène, sa lisibilité, son rythme de récompense et sa famille graphique. L’adaptation porte sur la biodiversité, la découverte d’espèces réelles et un chapitre d’apiculture. Le plaisir principal reste celui d’un jeu casual : réussir une partie, obtenir une étoile, réaliser un travail, choisir une apparence, voir le jardin changer, rencontrer un personnage ou une espèce et débloquer la suite.
+
+La demande est une forte fidélité à cette expérience. Ne substitue pas un jeu de placement d’habitats, un city-builder, un quiz, une application d’identification, une encyclopédie navigable ou un tableau de bord au jeu demandé. La référence complémentaire Township ne doit pas introduire une économie de chaînes de production ou un placement libre dans cette première version.
+
+Promesse : « Gagne des étoiles, transforme ton jardin et découvre toute la vie qui s’y installe. »
+
+Utilise une identité propre à Biodex : personnages, illustrations, pictogrammes, noms, dialogues et contenus créés pour ce projet. Les captures officielles de Gardenscapes servent à examiner la composition, l’échelle, les commandes et les sensations. Les éléments livrés dans le jeu doivent disposer d’une provenance claire. Aucun code officiel de Gardenscapes n’a été identifié dans les recherches préparatoires ; ne prétends pas disposer de son moteur ou de ses assets.
+
+Le produit doit être plaisant dès la première minute. Les connaissances naturalistes s’intègrent aux rencontres et à un carnet facultatif. Le joueur doit pouvoir avancer sans lire une longue fiche.
+
+2. Lire les références et commencer concrètement
+
+Prends connaissance de ce document, des deux planches jointes et des références accessibles. Inspecte d’abord l’éventuel projet existant et conserve ce qui fonctionne. S’il n’y a pas de projet, démarre avec la base technique définie plus bas. Limite la préparation à ce qui permet de réaliser le premier parcours ; produis rapidement une scène de jardin et un plateau jouable.
+
+Avant la réalisation, résume en dix lignes maximum : la boucle, le rendu choisi, la pile retenue, les premières étapes et les éventuelles références inaccessibles. Ensuite, implémente. Ne remplace pas la réalisation par un long plan.
+
+Le résultat attendu est une version réellement jouable, avec victoire, échec, dépenses, travaux, personnalisations, découvertes et sauvegarde. Une capture de jardin sous des boutons ou un bouton « gagner » ne constitue pas un jeu de match-3.
+
+Si une référence externe ne s’ouvre pas, utilise les règles explicites du présent document et indique la limite dans ton compte rendu. N’invente pas le contenu du dépôt ou de la page. Si la génération d’images est disponible, utilise-la pour obtenir des assets cohérents ; sinon, réalise une première famille de sprites vectoriels propres, puis indique clairement le niveau de finition graphique atteint.
+
+3. Périmètre de la première livraison
+
+Construis une première tranche comprenant :
+
+• 20 niveaux de match-3 configurés séparément et jouables.
+• Un jardin continu composé de trois zones successives : Le jardin retrouvé, Le coin sauvage, Le petit rucher.
+• 15 tâches scénarisées, avec une dépense totale de 20 étoiles.
+• 12 espèces réelles à découvrir ; une plante compte comme une espèce.
+• Trois apparences au choix pour au moins six emplacements importants.
+• Quatre puissances de bonus de zone et une sphère multicolore à charge.
+• Deux outils de secours utilisables pendant les niveaux.
+• Une première activité apicole complète : aménager le rucher, observer la colonie, réaliser une récolte simplifiée et conserver un pot dans une collection.
+• Une sauvegarde locale versionnée et restaurée au rechargement.
+• Une interface tactile adaptée au téléphone et utilisable sur ordinateur.
+• Un début, une progression et une conclusion de chapitre identifiables.
+
+Le grand univers doit être visible comme une perspective : mare, verger, lisière et autres territoires sur une carte. Les zones futures doivent être présentées comme futures. Les fonctions annoncées comme jouables dans cette livraison doivent fonctionner.
+
+L’univers pourra grandir par des niveaux, tâches, scènes, espèces et zones définis dans les données. Ne prétends pas qu’une architecture extensible équivaut déjà à des centaines de niveaux équilibrés ou à un monde rempli de contenu.
+
+4. Boucle principale et hiérarchie des ressources
+
+Boucle : jardin → niveau de match-3 → victoire → étoile et pièces → carnet de travaux → dépense d’étoiles → transformation animée → découverte ou dialogue → jardin enrichi → prochain niveau.
+
+Conserve des rôles distincts :
+
+|Élément     |Rôle                                                                                                |
+|------------|----------------------------------------------------------------------------------------------------|
+|Étoiles     |Faire avancer les travaux obligatoires et les chapitres.                                            |
+|Pièces      |Obtenir des aides de jeu et éventuellement des variantes décoratives facultatives.                  |
+|Vies        |Gérer les tentatives en mode classique ; le prototype permet une recharge gratuite de démonstration.|
+|Biodex      |Collection persistante de découvertes, sans dépense monétaire.                                      |
+|Pots de miel|Collection et récompense narrative du rucher ; ils ne remplacent pas les étoiles.                   |
+
+Valeurs de départ proposées pour le prototype : 0 étoile, 200 pièces, 5 vies. Une première victoire sur un niveau inédit rapporte 1 étoile et 50 pièces. Ces valeurs sont des paramètres d’équilibrage proposés, pas des valeurs prétendument extraites du jeu original.
+
+Une étoile s’obtient une seule fois par niveau. Rejouer un niveau terminé est un entraînement et ne crée pas une nouvelle étoile. Les coûts des 15 tâches totalisent exactement les 20 étoiles obtenues sur les 20 niveaux : aucune dépense facultative d’étoiles ne doit rendre la progression impossible.
+
+Les transactions doivent être atomiques et idempotentes : une victoire, une dépense ou une récolte ne se crédite jamais deux fois en cas de double clic, fermeture de fenêtre ou rechargement.
+
+5. Direction artistique : un véritable jeu casual illustré
+
+Composition du jardin
+
+Le jardin remplit l’écran. Utilise une vue orthographique en hauteur, légèrement isométrique, avec des objets illustrés donnant une impression de volume. Le sol, les chemins, les bâtiments, les plantes, les animaux et les personnages appartiennent à une scène cohérente.
+
+Les personnages sont petits dans le jardin. Leurs portraits plus grands apparaissent uniquement dans les dialogues et les fenêtres narratives. Garde des espaces lisibles entre les objets. Les chemins doivent guider le regard vers les emplacements interactifs.
+
+Les planches générées jointes sont des intentions de style et de composition. Elles ne définissent pas une géométrie exacte de plateau, des hitboxes, des valeurs économiques ni une validation naturaliste des illustrations. Les règles et données du présent document priment sur les petits détails illustratifs.
+
+Aspect des assets
+
+Recherche : végétation dense mais organisée, ombres de contact douces, lumière chaleureuse, surfaces légèrement peintes, matériaux reconnaissables, contours lisibles, objets arrondis et généreux, animations courtes et expressives. Le bois, la pierre, l’eau et les feuillages doivent avoir des textures différentes.
+
+Palette indicative : vert profond #246A43, vert lumineux #87BA48, crème #FFF1D0, bois chaud #A56B35, or #F4BB42, eau #5CAEB4, accents corail #ED765C. Ajuste cette palette pour maintenir la lisibilité et la cohérence des illustrations.
+
+Les boutons principaux sont volumineux, chaleureux, avec une ombre, un état pressé et un libellé très lisible. Les fenêtres utilisent du papier crème et des cadres illustrés légers. Les cartes du Biodex évoquent un carnet de collection soigné.
+
+Crée une famille cohérente de pictogrammes. Les emojis peuvent servir à un brouillon technique mais ne constituent pas les assets visuels finaux. Évite les panneaux administratifs, les grands tableaux statistiques et les longues listes comme écran d’accueil.
+
+Monde vivant
+
+Ajoute quelques mouvements : feuillage, reflets sur l’eau, petit vol de papillon, oiseau qui se pose, abeilles près du rucher. Privilégie des animations observables et agréables plutôt qu’une multiplication de particules. Une scène inactive doit rester reposante.
+
+La nature spontanée fait partie du décor valorisé. Les feuilles mortes, orties et tiges conservées ne doivent pas être systématiquement présentées comme des déchets à supprimer.
+
+6. Interface fidèle à la référence
+
+Jardin principal
+
+• En haut : vies, pièces, étoiles, réglages ; compteurs compacts et lisibles.
+• En bas à gauche : carnet de travaux avec un indicateur quand une tâche est réalisable.
+• En bas à droite : grand bouton Jouer, avec le numéro du prochain niveau.
+• Accès secondaire identifiable au Biodex, près du carnet.
+• Marqueurs de travaux attachés à des emplacements précis du jardin.
+• Accès à la carte des territoires depuis un bouton discret.
+
+Le jardin reste la scène principale. Une barre de navigation d’application généraliste ne doit pas remplacer cette composition.
+
+Carnet de travaux
+
+Montre le chapitre, sa progression, les tâches disponibles, leur coût en étoiles et une miniature du résultat. Toucher une tâche doit centrer la caméra sur l’emplacement concerné avant confirmation.
+
+Si le joueur manque d’étoiles, propose Jouer pour gagner une étoile. Si les étoiles sont disponibles, le bouton Aménager déclenche une vraie modification persistante de la scène.
+
+Écran de niveau
+
+En haut : objectifs illustrés et quantités restantes, compteur de coups, bouton pause. Le plateau occupe la plus grande zone utile. Les outils de secours sont disposés en bas. La jauge de sphère multicolore est visible sans masquer les cases.
+
+Victoire et échec
+
+Victoire : courte célébration, étoile obtenue, pièces, puis retour au jardin. Si une tâche est désormais réalisable, l’accès au carnet est mis en évidence.
+
+Échec : objectifs restant à remplir, bouton recommencer, retour au jardin et possibilité d’obtenir 5 coups supplémentaires contre 100 pièces, une fois par tentative. Ce prix est un réglage du prototype. Aucune transaction en argent réel.
+
+Ne déclenche la victoire ou l’échec qu’après la résolution de toutes les cascades et activations en cours. Un objectif atteint sur le dernier coup donne une victoire.
+
+Personnalisation
+
+Appui long sur un objet restauré, puis choix parmi trois apparences. Les emplacements restent fixes. La personnalisation change l’apparence sans modifier arbitrairement l’écologie ou le coût déjà payé. La variante choisie est sauvegardée.
+
+7. Règles du match-3
+
+Les pages officielles confirment les seuils de bonus et la charge du Rainbow Blast. Elles ne documentent pas l’algorithme complet de résolution. Les choix suivants définissent donc explicitement le comportement de Biodex.
+
+Plateau et pièces
+
+Commence avec des plateaux de 8 × 8 cases. Prévois un masque de cases dans le modèle de données pour de futurs plateaux irréguliers. Les 20 premiers niveaux peuvent utiliser un plateau plein si cela permet de mieux finir l’expérience.
+
+Pièces normales : feuille verte, baie rouge, goutte bleue, fleur violette, graine dorée. La forme accompagne la couleur. Les espèces du Biodex ne sont pas des pièces à détruire.
+
+Les deux premières parties utilisent quatre types ; les suivantes introduisent progressivement le cinquième. Conserve des tailles tactiles convenables, même sur un écran de 360 pixels de large.
+
+Entrée et validation
+
+• Deux cases voisines orthogonalement peuvent être échangées.
+• Le joueur peut glisser une pièce ou toucher successivement deux cases voisines.
+• Pas d’échange diagonal ni entre cases distantes.
+• Un échange ordinaire est valide s’il forme un alignement horizontal ou vertical d’au moins trois pièces identiques.
+• Un échange invalide revient à son état initial avec une animation courte et ne consomme aucun coup.
+• Un échange valide ou l’activation d’un bonus de plateau consomme un coup.
+• Les outils de secours ont leur propre stock et ne consomment pas de coup.
+• Verrouille les entrées pendant la résolution, puis rends la main dès qu’elle est terminée.
+
+Résolution déterministe
+
+Détecte les lignes, rassemble les pièces communes aux croisements, déduplique les cases touchées, crée les bonus à un emplacement déterministe, met à jour les objectifs, applique la gravité, remplit le plateau puis résout les cascades.
+
+Pour un groupe connecté de lignes de même type qui se croisent, compte les pièces distinctes une seule fois. La case d’arrivée de la pièce échangée est l’ancrage préféré du bonus ; sinon utilise une règle stable explicitement documentée. Le bonus nouvellement créé survit à la suppression du groupe qui l’a créé. Un effet ultérieur peut l’activer.
+
+Une vague de résolution ne doit pas compter plusieurs fois la même pièce ou retirer plusieurs couches d’un obstacle à cause d’un doublon dans la liste des cases. Les activations en chaîne sont mises en file, chaque bonus étant activé au plus une fois.
+
+Génération, gravité et absence de coups
+
+La génération initiale évite les alignements déjà actifs et garantit au moins un coup valide. Utilise un générateur pseudo-aléatoire avec graine reproductible pour le débogage et les tests. Les niveaux de tutoriel possèdent un état initial contrôlé.
+
+Une case occupée par un obstacle solide bloque la chute. Une case vide jouable reçoit des pièces par gravité ; les nouvelles pièces entrent depuis les points d’entrée autorisés. Les objets à faire descendre suivent les mêmes contraintes de gravité mais ne participent pas aux alignements ordinaires.
+
+Si le plateau stable ne contient aucun coup valide, mélange les pièces autorisées avec une animation, sans retirer de coup ni modifier les objectifs déjà accomplis. Préserve les obstacles, leurs couches et les objets de mission. Prévois un nombre maximal d’essais de mélange et un repli déterministe pour éviter une boucle infinie.
+
+8. Bonus, charge et outils
+
+Conserve la logique de puissance suivante, avec des noms et des illustrations Biodex :
+
+|Groupe          |Bonus Biodex|Fonction                        |
+|----------------|------------|--------------------------------|
+|4 pièces        |Éclat       |Effet de zone autour de la case.|
+|5 pièces        |Bourrasque  |Effet de zone de rayon 2.       |
+|6 pièces        |Tourbillon  |Effet de zone de rayon 3.       |
+|7 pièces ou plus|Tempête     |Effet de zone de rayon 4.       |
+
+Pour ce prototype, définis précisément les zones par une distance de Chebyshev : rayon 1 = la case centrale et ses huit voisines, avec découpe aux bords. Ce choix d’implémentation assure une règle claire ; il n’est pas présenté comme une reconstruction certifiée de la géométrie interne de Gardenscapes.
+
+Les bonus peuvent être activés au toucher et par les effets d’autres bonus. Un échange de deux bonus de zone déclenche leurs effets une seule fois chacun, avec une animation combinée. Résous leurs cases et leurs chaînes sans doublonner les récompenses.
+
+Un bonus de zone peut aussi être échangé avec une pièce normale adjacente : il s’active à sa nouvelle position sans exiger d’alignement, pour un coup. La recherche de coups disponibles doit compter les activations de bonus et les échanges spéciaux ; elle ne doit pas remélanger un plateau encore jouable.
+
+Floraison multicolore
+
+Une jauge se charge par l’activation des bonus, et non par un alignement de cinq pièces. À pleine charge, une sphère multicolore apparaît sur une case admissible du plateau.
+
+Réglage initial proposé : capacité 10 ; Éclat +1, Bourrasque +2, Tourbillon +3, Tempête +4 ; un supplément de +1 lorsque plusieurs bonus sont activés dans une même action. Ces valeurs sont modifiables dans les données et ne prétendent pas reproduire les valeurs non publiques de la référence.
+
+Échanger la sphère avec une pièce normale retire les pièces de ce type. Combiner deux sphères retire une couche éligible sur l’ensemble du plateau. Les obstacles possédant plusieurs couches ne doivent pas être entièrement supprimés d’un seul coup par cette combinaison.
+
+Le balayage de deux sphères est atomique : il retire les bonus présents sans déclencher leurs effets et inflige au maximum un dégât à chaque obstacle. Les capsules de graines restent soumises à leur règle de sortie. Cette convention est propre à Biodex et évite qu’une activation en chaîne contredise la règle d’une seule couche.
+
+Pour les combinaisons sphère + autre bonus, choisis et documente une règle simple et déterministe dans cette version : activation du bonus et traitement de la sphère avec la couleur normale la plus présente, départagée par un ordre stable. Ce comportement est une règle propre au prototype.
+
+La sphère ne remplace jamais un objet de mission ou un obstacle fixe. Sa création a lieu à une étape stable de résolution. Les gains de charge excédentaires sont conservés sans permettre une génération récursive infinie de sphères.
+
+Deux outils de secours
+
+1. Petite pelle : retire une pièce normale ou une couche d’obstacle sur une case choisie. Ne détruit pas un objet à faire descendre ; montre une cible valide.
+2. Brise : remélange les pièces autorisées en conservant obstacles et progression.
+
+Prévois un stock de départ généreux, un retour visuel et une confirmation du ciblage. Le stock est réellement consommé puis sauvegardé. Les autres aides pourront être ajoutées plus tard.
+
+9. Objectifs et obstacles de départ
+
+Quatre familles suffisent pour varier les premiers niveaux :
+
+• Collecter une quantité de certaines pièces normales.
+• Ouvrir des cagettes à une ou deux couches en réalisant des correspondances à côté ou en les touchant avec un bonus.
+• Libérer des pièces retenues par une corde : retirer la couche de corde avant de retrouver leur mobilité.
+• Faire descendre des capsules de graines jusqu’aux sorties prévues en bas du plateau.
+
+Chaque type possède une règle de dégâts explicite, un rendu distinct par couche et un objectif compté au bon moment. La récolte d’une capsule n’est comptée que lorsqu’elle atteint une sortie, pas lorsqu’elle apparaît ou change de ligne.
+
+Une couche de terre à restaurer sous les pièces peut servir de cinquième famille si les quatre précédentes sont solides. Ne transforme pas la végétation sauvage du monde en obstacle moralement mauvais : le plateau est un puzzle stylisé, les tâches du jardin portent le sens écologique.
+
+Plan de contenu initial à équilibrer en jouant :
+
+|Niveaux|Introduction et intention                                          |
+|-------|-------------------------------------------------------------------|
+|1–2    |Échanges simples, un objectif, premiers succès très lisibles.      |
+|3–4    |Création puis activation de l’Éclat ; première cascade.            |
+|5      |Deux objectifs de collecte, respiration avant le premier obstacle. |
+|6–7    |Cagettes et proximité ; faire apparaître une décision tactique.    |
+|8      |Bourrasque et premier aperçu de la charge multicolore.             |
+|9–10   |Cordes et objectifs combinés ; consolidation.                      |
+|11–12  |Capsules à faire descendre, sorties explicitement indiquées.       |
+|13–14  |Cagettes à deux couches et usage des bonus.                        |
+|15     |Niveau plus généreux, découverte importante du jardin.             |
+|16–17  |Combinaisons de bonus et sphère multicolore.                       |
+|18–19  |Réutilisation des règles apprises, objectifs combinés.             |
+|20     |Final de chapitre lisible et satisfaisant, sans mécanique nouvelle.|
+
+Définis chaque niveau dans un fichier de données avec sa graine ou son plateau initial, les types de pièces, la limite de coups, les objectifs, les obstacles, les sorties et les récompenses. Des changements de numéros ou de couleurs seuls ne suffisent pas à constituer 20 niveaux différents.
+
+Ne qualifie pas les niveaux d’équilibrés avant de les avoir examinés ou testés. Si tu utilises des simulations, distingue leur résultat d’un test humain de plaisir ou de difficulté.
+
+10. Jardin, travaux et économie de progression
+
+La carte repose sur des emplacements fixes. Chaque emplacement possède une position, une zone, une profondeur de rendu, une forme cliquable, des états avant/après, une tâche associée et des variantes éventuelles.
+
+Un travail doit montrer son effet : déplacement léger de caméra, geste du personnage, transition de l’objet, particules sobres, révélation du résultat. Les éléments déjà restaurés doivent rester visibles et cohérents pendant les travaux suivants.
+
+La transaction se valide avant l’animation. Si l’application est fermée pendant l’animation, la tâche reste accomplie et son coût n’est pas repris une seconde fois au retour.
+
+Les 15 tâches initiales
+
+|ID |Zone           |Tâche                                 |Étoiles|Effet ou découverte                                                                                |
+|---|---------------|--------------------------------------|------:|---------------------------------------------------------------------------------------------------|
+|J01|Jardin retrouvé|Rouvrir le petit passage              |1      |Premier changement visible ; observation des pâquerettes.                                          |
+|J02|Jardin retrouvé|Réparer l’allée                       |1      |Trois variantes de chemin.                                                                         |
+|J03|Jardin retrouvé|Installer la prairie fleurie          |2      |Trois variantes de bordure conservant les mêmes plantes ; trèfle des prés et coccinelle à observer.|
+|J04|Jardin retrouvé|Compléter la haie                     |1      |Première visite du rougegorge.                                                                     |
+|J05|Jardin retrouvé|Installer le banc d’observation       |1      |Trois variantes ; accès au coin sauvage.                                                           |
+|S01|Coin sauvage   |Préserver le coin d’orties            |1      |Ortie ; scène de chenilles puis Paon-du-jour.                                                      |
+|S02|Coin sauvage   |Créer un refuge de feuilles et de bois|1      |Scène de hérisson au crépuscule fictif du jeu.                                                     |
+|S03|Coin sauvage   |Préparer un petit refuge de tiges     |1      |Observation d’une osmie, séparée du rucher.                                                        |
+|S04|Coin sauvage   |Installer le nichoir                  |2      |Trois apparences ; observation de mésange.                                                         |
+|S05|Coin sauvage   |Planter le noisetier                  |1      |Découverte du noisetier ; accès au rucher.                                                         |
+|A01|Petit rucher   |Restaurer l’abri apicole              |2      |Trois variantes ; introduction du personnage apiculteur.                                           |
+|A02|Petit rucher   |Aménager les floraisons voisines      |2      |Visite du bourdon ; décor plus vivant.                                                             |
+|A03|Petit rucher   |Installer la première colonie         |2      |Trois variantes de ruche ; découverte d’Apis mellifera.                                            |
+|A04|Petit rucher   |Observer la colonie                   |1      |Courte scène interactive et préparation de la récolte.                                             |
+|A05|Petit rucher   |Réaliser la première récolte          |1      |Mini-interaction, pot de miel, conclusion du chapitre.                                             |
+
+Total : 6 + 6 + 8 = 20 étoiles. Le placement des espèces et leur arrivée garantie après une tâche sont des déclencheurs narratifs du jeu, pas des prédictions de terrain.
+
+Les chaînes de tâches s’ouvrent progressivement. Affiche au maximum deux ou trois travaux disponibles à la fois. Les variantes esthétiques gratuites des travaux accomplis peuvent être changées sans dépenses d’étoiles supplémentaires.
+
+11. Personnages et histoire légère
+
+Crée deux personnages originaux :
+
+• Lina, naturaliste enthousiaste, cheveux courts bouclés, salopette vert-bleu, carnet de terrain ; guide principal.
+• Noé, apiculteur calme et curieux ; introduit le petit rucher et s’intéresse aussi aux autres pollinisateurs.
+
+Leur apparence et leur personnalité peuvent être ajustées pour améliorer le jeu, en conservant leur cohérence entre portraits et sprites.
+
+Point de départ : un petit jardin partagé mérite d’être remis en état et enrichi. Certaines installations sont abîmées, certaines zones possèdent déjà une vie intéressante à préserver. Les personnages proposent des projets concrets et réagissent aux découvertes.
+
+Dialogues : une à deux phrases par étape, ton chaleureux, petit humour, possibilité de passer. Une information naturaliste suffit à la fois. Les dialogues ne deviennent ni un cours ni une condition d’accès au puzzle.
+
+Exemples originaux : « Cette allée mérite une seconde vie. Les pâquerettes, elles, ont déjà trouvé leur place. » ; « Regarde les petites chenilles dans les orties. On va leur laisser ce coin. » ; « Notre première ruche ! Gardons aussi des fleurs pour les autres visiteurs. »
+
+12. Biodex : découverte, collection et curiosité
+
+Le Biodex est un carnet illustré avec des silhouettes avant découverte et des cartes après observation. Il s’ouvre depuis le jardin et depuis une notification de rencontre. Il ne prend pas automatiquement toute la place après chaque victoire.
+
+Une espèce apparaît d’abord dans le monde. Le joueur la touche, observe un comportement court, puis révèle sa carte. Une découverte déjà acquise ne crée pas une deuxième entrée ; elle peut enrichir une observation existante.
+
+Une carte contient : illustration, nom français, nom scientifique discret, groupe, lieu de première observation dans le jeu, fait court vérifié et observations disponibles. Les sources sont accessibles dans un détail facultatif, sans alourdir la récompense.
+
+Sépare dans les données :
+
+• Dans la nature : faits sourcés, périmètre géographique, date de vérification.
+• Dans le jeu : tâche requise, scène, fréquence, conditions de découverte et progression.
+
+Une espèce difficile à débloquer n’est pas automatiquement menacée dans la nature. Ne génère pas de statut de conservation, de calendrier belge ou de rareté scientifique à partir d’une règle de collection.
+
+Les 12 premières entrées et leur fait court
+
+|Espèce                  |Nom scientifique         |Fait utilisable                                                                                      |Source                                                                                                          |
+|------------------------|-------------------------|-----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------|
+|Pâquerette              |Bellis perennis          |Sa « fleur » réunit de nombreuses petites fleurs en un capitule.                                     |https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/common-daisy                                       |
+|Trèfle des prés         |Trifolium pratense       |Ses fleurs offrent du nectar aux bourdons.                                                           |https://www.wildlifetrusts.org/wildlife-explorer/wildflowers/red-clover                                         |
+|Coccinelle à sept points|Coccinella septempunctata|Elle se nourrit notamment de pucerons présents sur les plantes.                                      |https://www.wildlifetrusts.org/wildlife-explorer/invertebrates/beetles/7-spot-ladybird                          |
+|Rougegorge familier     |Erithacus rubecula       |Les jeunes rougegorges n’ont pas encore la poitrine rouge des adultes.                               |https://www.wildlifetrusts.org/wildlife-explorer/birds/thrushes-chats-flycatchers-starling-dipper-and-wren/robin|
+|Ortie commune           |Urtica dioica            |Elle nourrit notamment les chenilles du Paon-du-jour.                                                |https://butterfly-conservation.org/butterflies/peacock                                                          |
+|Paon-du-jour            |Aglais io                |Ses chenilles se nourrissent principalement d’orties communes.                                       |https://butterfly-conservation.org/butterflies/peacock                                                          |
+|Hérisson d’Europe       |Erinaceus europaeus      |Il recherche surtout la nuit des invertébrés, notamment des coléoptères et des vers de terre.        |https://www.wildlifetrusts.org/wildlife-explorer/mammals/european-hedgehog                                      |
+|Osmie rousse            |Osmia bicornis           |Cette abeille solitaire peut nicher dans des tiges creuses ; chaque femelle construit son propre nid.|https://www.wildlifetrusts.org/wildlife-explorer/invertebrates/bees-and-wasps/red-mason-bee                     |
+|Mésange charbonnière    |Parus major              |Elle niche dans les cavités des arbres et peut utiliser un nichoir.                                  |https://www.wildlifetrusts.org/wildlife-explorer/birds/tits-crests-and-warblers/great-tit                       |
+|Noisetier commun        |Corylus avellana         |Ses noisettes nourrissent notamment des petits mammifères, dont des loirs et des mulots.             |https://www.wildlifetrusts.org/wildlife-explorer/trees-and-shrubs/hazel                                         |
+|Bourdon terrestre       |Bombus terrestris        |Il peut nicher sous terre, notamment dans d’anciens nids de mammifères.                              |https://www.wildlifetrusts.org/wildlife-explorer/invertebrates/bees-and-wasps/buff-tailed-bumblebee             |
+|Abeille mellifère       |Apis mellifera           |Elle vit en colonie et stocke du miel dans des rayons.                                               |https://www.wildlifetrusts.org/wildlife-explorer/invertebrates/bees-and-wasps/honey-bee                         |
+
+Ces sources ont été consultées pour préparer ce document le 26 décembre 2026. Les faits généraux retenus ne doivent pas être complétés automatiquement par des saisons ou statuts locaux non vérifiés. Les sources documentaires ne constituent pas une autorisation générale de reprendre leurs photographies.
+
+Le Paon-du-jour peut avoir deux observations dans la même carte : chenilles puis adulte. Cette progression n’ajoute pas une nouvelle espèce au compteur.
+
+13. Apiculture : un chapitre marquant, simple et plaisant
+
+Le petit rucher est un lieu du jardin. Il s’ouvre à travers les cinq tâches A01 à A05. La première ruche est une colonie gérée d’Apis mellifera. Une seconde ruche peut être visible comme emplacement futur ; elle ne doit pas simuler une colonie active si cette fonction n’est pas livrée.
+
+Montre seulement trois informations qualitatives accessibles : activité de la colonie, floraisons disponibles, récolte. Ces états guident le joueur sans constituer un tableau de gestion professionnel.
+
+La scène de récolte est une mini-interaction de quelques secondes : toucher le cadre indiqué, suivre une animation stylisée d’extraction, remplir un pot et choisir une étiquette. Le modèle ludique conserve automatiquement une réserve pour la colonie. N’affiche pas de doses de traitement, de rendement réel, de température d’intervention ou d’instruction d’élevage prétendument pratique.
+
+La récolte initiale est disponible par la progression du chapitre. Le joueur ne doit pas attendre des heures réelles pour voir cette fonctionnalité pendant la démonstration. Les récoltes futures peuvent dépendre d’étapes de jeu ; conserve leur état afin qu’un rechargement ne recrée pas une récolte déjà obtenue.
+
+Les pots de miel rejoignent une petite étagère ou un album de collections. Ils peuvent servir à un cadeau narratif ou à une décoration. Ils ne donnent pas directement d’étoiles et ne mesurent pas la biodiversité.
+
+Les bourdons et les osmies sont des visiteurs distincts. Ils ne sont pas ajoutés dans les ruches du joueur et ne produisent pas de pots de miel dans cette économie. Installer une deuxième ruche ne crée pas une deuxième espèce Apis mellifera.
+
+Les recherches naturalistes soulignent que les ressources florales et la cohabitation des pollinisateurs comptent. Évite donc une règle universelle « plus de ruches = meilleure biodiversité ». Cela doit surtout guider le design et les données, sans multiplier les avertissements à l’écran.
+
+Sources de conception :
+
+• INRAE, concurrence entre abeilles sauvages et domestiques : https://www.inrae.fr/actualites/concurrence-alimentaire-entre-abeilles-sauvages-domestiques
+• OFB, jardin accueillant pour les pollinisateurs : https://ofb.gouv.fr/actions-citoyennes/rendre-son-jardin-accueillant-pour-les-pollinisateurs
+• INRAE, abeilles et transitions : https://www.inrae.fr/dossiers/abeilles-au-coeur-transitions
+
+14. Grand univers et extensions
+
+La première carte représente un jardin tempéré cohérent. Prévois une structure de chapitres pour pouvoir ajouter ensuite :
+
+1. La mare et ses berges.
+2. Le verger et sa haie.
+3. La lisière et le bois mort.
+4. La forêt et ses différentes strates.
+5. Une prairie plus vaste.
+6. Des territoires méditerranéens, montagnards, humides ou tropicaux sous forme de chapitres distincts.
+
+Chaque territoire futur doit combiner un décor, une progression de travaux, quelques espèces, des rencontres et éventuellement un nouvel obstacle de match-3. Les animaux de milieux différents ne doivent pas être mélangés arbitrairement dans le même jardin.
+
+Prévois la possibilité d’expéditions optionnelles sur une carte secondaire, de collections saisonnières et de défis, mais garde leur contenu pour une extension. Une fonctionnalité future peut être indiquée sur la carte ; elle ne doit pas avoir un bouton qui prétend lancer un système inexistant.
+
+Le modèle de contenu doit permettre d’ajouter un chapitre sans réécrire le moteur de plateau ou la sauvegarde. Le passage à un univers immense demandera du contenu et de l’équilibrage supplémentaires : ne le simule pas avec des centaines d’entrées vides.
+
+15. Vies, confort et rythme de démonstration
+
+En mode classique, prévois cinq vies et une régénération d’une vie toutes les trente minutes, calculée depuis un horodatage sauvegardé. Une vie est perdue lorsqu’une tentative se termine en échec ou est abandonnée après un premier coup valide. Une pause ou une fermeture momentanée ne doit pas retirer plusieurs vies.
+
+Atteindre zéro coup ouvre une proposition de continuation sans débiter de vie. Le débit intervient une seule fois lorsque le joueur confirme la fin de la tentative ; obtenir les cinq coups supplémentaires poursuit la même tentative. Une victoire après prolongation ne doit pas laisser une vie débitée par anticipation.
+
+Le prototype propose une recharge gratuite clairement nommée Recharger mes vies — démo lorsque le stock est épuisé. Le futur modèle économique reste séparé. Il n’y a ni paiement réel, ni publicité obligatoire, ni acquisition monétaire à mettre en place dans cette livraison.
+
+Les journées narratives sont des étapes du jeu. Elles ne doivent pas imposer des jours réels d’attente. La lecture des dialogues est facultative. Le retour après une absence n’entraîne pas la disparition d’une espèce déjà découverte ou la mort punitive d’une colonie.
+
+16. Technique recommandée et dépôts utiles
+
+Réalise une application web adaptée au téléphone. Base recommandée : React + TypeScript + Vite + Phaser, avec une logique de jeu indépendante du rendu.
+
+Répartition : Phaser pour le plateau, le jardin, les sprites, la caméra, les interactions et les effets ; React pour les fenêtres, le carnet, le Biodex, les réglages et les dialogues. Utilise une communication explicite entre ces couches et une seule source de vérité pour la progression.
+
+Sources de code examinées :
+
+|Source                                                                                  |Usage                                                                                                             |
+|----------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------------------------------|
+|https://github.com/phaserjs/template-react-ts                                           |Base officielle du projet React/TypeScript/Phaser.                                                                |
+|https://github.com/phaserjs/phaser                                                      |Moteur ; documentation de la version utilisée.                                                                    |
+|https://github.com/rexrainbow/phaser3-rex-notes                                         |Composants et exemples, notamment match-3 ; intégrer seulement les éléments nécessaires et compatibles.           |
+|https://github.com/rexrainbow/phaser3-rex-notes/blob/master/docs/docs/board-bejeweled.md|Documentation précise du template de gameplay match-3.                                                            |
+|https://github.com/rexrainbow/phaser3-rex-notes/tree/master/examples/board-bejeweled    |Exemples du mainteneur.                                                                                           |
+|https://github.com/oruman/phaser3-match3                                                |Exemple historique TypeScript/Phaser 3, utile pour les algorithmes ; pas une fondation actuelle prête à fusionner.|
+
+Les licences MIT de la base officielle, de Rex et de l’exemple historique ont été examinées. Conserve les mentions exigées pour le code réutilisé. Vérifie séparément la provenance des assets. Ces dépôts n’ont pas été exécutés pendant la préparation de ce document.
+
+Compatibilité importante au 26 décembre 2026 : le package.json de la branche consultée du template officiel épingle Phaser 4.0.0, tandis que le README du moteur annonce 4.3.0. Le dépôt Rex conserve « phaser3 » dans son nom mais sa documentation actuelle mentionne Phaser 4 et phaser4-rex-plugins. Ne mélange pas automatiquement des API ou plugins de générations différentes.
+
+Lis le package.json réellement disponible au démarrage, conserve une combinaison cohérente et épingle les versions. Utilise la documentation de la version installée. Une montée de version doit être délibérée, pas un remplacement aveugle par latest. Si le projet existant fonctionne déjà avec une autre combinaison compatible, évite une migration inutile.
+
+Rex est optionnel. Si son intégration crée plus de complexité que nécessaire, implémente le plateau directement en TypeScript avec Phaser. N’ajoute pas plusieurs moteurs concurrents. Une deuxième implémentation complète du plateau à côté d’une première est à éviter.
+
+Documentation : https://phaser.io/llms.txt ; AI Studio Build : https://aistudio.google.com/docs/aistudio-build-mode
+
+17. Architecture et données
+
+Organise le projet en modules de responsabilité claire, sans placer toute la logique dans un composant React géant. Exemple d’organisation :
+
+• core/board : état, échanges, détection des groupes, bonus, gravité, objectifs, générateur et résolution.
+• core/progression : économie, tâches, chapitres, découvertes, apiculture et transactions.
+• data/levels : les 20 configurations de niveaux.
+• data/world : zones, emplacements, variantes, dialogues et dépendances de tâches.
+• data/species : noms, faits, sources, scènes d’observation et liens aux habitats.
+• game/scenes : démarrage, jardin, plateau et scènes d’observation.
+• ui : carnet, Biodex, réglages, dialogues, victoire et échec.
+• persistence : chargement, validation, migration, export et import de sauvegarde.
+• assets : sprites, décors, textures, portraits et manifeste de provenance.
+
+Modèles minimum : LevelDefinition, BoardState, GoalDefinition, BlockerDefinition, MoveResult, GameProgress, TaskDefinition, GardenSlot, SpeciesDefinition, Observation, ApiaryState et AssetManifest.
+
+Sépare les définitions de contenu de l’état du joueur. Les noms affichés ne servent pas d’identifiants techniques. Utilise des identifiants stables pour niveaux, tâches, espèces et variantes. Les données doivent pouvoir être validées avant le démarrage du jeu : aucune tâche obligatoire sans emplacement, aucun objectif sans règle, aucune espèce débloquée par une tâche inexistante.
+
+Les règles naturalistes et les règles de déverrouillage vivent dans des champs différents. Chaque fait scientifique possède son URL source, sa date de vérification et éventuellement son périmètre géographique. Une donnée absente reste absente ; n’invente pas un texte pour remplir un champ.
+
+18. Sauvegarde et reprise
+
+Utilise une sauvegarde locale versionnée, validée à la lecture. Conserve : niveaux remportés, étoiles et pièces, vies et horodatages, tâches accomplies, variantes d’objets, espèces et observations, états du rucher, pots obtenus, réglages et étape de tutoriel.
+
+Pour une tentative en cours, sauvegarde un état stable après résolution : plateau, objectifs restants, coups, bonus, jauge et état du générateur. Si une fermeture intervient pendant une animation, restaure le dernier état stable et explique ce choix dans le code. Évite de sauvegarder un demi-échange ou une cascade inachevée.
+
+Sauvegarde la tentative et la progression dans un même état cohérent : identifiant du niveau, identifiant de tentative, statut, récompense déjà créditée, stock d’outils, plateau et compteurs. Une dépense et son effet doivent être validés ensemble ; une victoire et son crédit de récompense également. Un rechargement ne doit jamais conserver l’effet sans la dépense, perdre l’effet d’un outil déjà consommé ou recréditer une récompense.
+
+Prévois la récupération d’une sauvegarde invalide sans écran bloqué. La remise à zéro demande une confirmation explicite. L’export/import de progression peut être ajouté comme outil de test simple ; les erreurs d’import doivent être traitées proprement.
+
+Le jeu doit fonctionner sans serveur ni clé d’API pendant une partie. Les faits du Biodex sont préparés dans les données. Une éventuelle IA de production d’assets ou d’assistance au développement ne devient pas une dépendance obligatoire pour échanger une pièce ou ouvrir une fiche.
+
+19. Assets : construire une scène modifiable
+
+Une planche de référence ne doit pas être installée comme unique image de fond contenant tous les objets terminés. Le jardin doit posséder de vrais calques et objets dont les états changent.
+
+Prépare au minimum : un sol continu, chemins, bordures, clôtures, grands arbres, végétation basse, éléments d’eau, mobilier, nichoir, refuge de tiges, ruche, abri apicole, personnages, 12 représentations d’espèces, cinq pièces normales, quatre bonus, sphère multicolore, obstacles par état et interface.
+
+Pour les emplacements prioritaires, utilise des sprites séparés : avant restauration, après restauration et variantes esthétiques. Les ombres doivent partager la même direction. Les dimensions et points d’ancrage doivent permettre un remplacement sans déplacement visuel intempestif.
+
+Formats indicatifs : sprites de pièces à 128 ou 256 pixels, objets de jardin à plusieurs résolutions selon leur taille, portraits à 512 pixels, décors en tuiles ou morceaux adaptés au chargement. Choisis ensuite les dimensions selon les mesures de rendu et de mémoire.
+
+Conserve les textes de l’interface en vrais éléments de texte ; évite de les cuire dans les illustrations. Les noms d’espèces doivent rester corrigeables. Garde un manifeste avec nom de fichier, rôle, origine, licence ou caractère original, dimensions et crédit éventuel.
+
+Utilise les planches jointes pour le langage graphique, puis crée les assets utilisables. Si la génération d’images ou la découpe manque dans l’environnement, indique ce qui reste à produire et fournis des emplacements de remplacement propres ; ne fais pas passer des placeholders pour une finition définitive.
+
+20. Animations, son et performance
+
+Ordres de grandeur proposés : appui bouton 80–150 ms, échange 150–220 ms, disparition 150–250 ms, chute 180–350 ms, révélation d’un travail 1–2 secondes, carte d’espèce 0,7–1,2 seconde. Ajuste en jouant. La durée totale d’une action doit rester lisible sans donner une impression de lenteur.
+
+Prévois réduction des mouvements et volume/muet. Le jeu reste entièrement compréhensible sans son. La première livraison ne contient pas de musique. D’éventuels effets non musicaux doivent être originaux ou correctement autorisés : froissement, petit clic, chute d’objet, eau, ambiance d’insectes. Aucun contenu audio de Gardenscapes, Pokémon ou d’un autre jeu ne doit être importé.
+
+Vise une animation fluide sur téléphone et mesure avant d’annoncer un résultat. Limite les particules, réutilise les objets temporaires lorsque pertinent, suspends les animations inutiles lorsque l’onglet n’est pas visible et charge les assets par zone. Ne lance pas un cycle de rendu React complet à chaque image du plateau.
+
+Vérifie particulièrement Safari sur iPhone, les changements de taille, les zones de sécurité de l’écran, le clavier absent pendant le jeu et le retour depuis l’arrière-plan. Le zoom du jardin ne doit pas rendre les commandes fixes minuscules.
+
+Les couleurs ne sont pas l’unique moyen de distinguer les pièces. Les fenêtres doivent pouvoir être fermées et les actions essentielles être disponibles au clavier sur ordinateur.
+
+21. Ordre de réalisation
+
+Avance dans cet ordre, en gardant une version exécutable après chaque étape :
+
+1. Fondation visible : scène de jardin, HUD, premier plateau, interaction tactile, résolution et victoire.
+2. Boucle complète : gagner une étoile, revenir, dépenser, voir un emplacement se transformer, sauvegarder et reprendre.
+3. Moteur de puzzle complet : bonus, charge, obstacles, objectifs, échec, outils et mélange sans coup possible.
+4. Identité visuelle : sprites cohérents, objets séparés, interface, animations, première rencontre et première carte Biodex.
+5. Contenu de la tranche : 20 niveaux, 15 tâches, trois zones, 12 espèces et variantes.
+6. Rucher : colonie, observation, récolte et collection de miel.
+7. Stabilisation : reprise, dépenses, derniers coups, données, performances et vérifications visuelles.
+
+Ne passe pas l’essentiel de la réalisation à préparer les extensions lointaines. Chaque étape doit améliorer directement le jeu demandé. Ne réduis pas silencieusement le périmètre : si une limite d’environnement empêche un élément, nomme l’élément, livre le reste fonctionnel et précise son état exact.
+
+22. Vérifications qui prouvent que le jeu fonctionne
+
+Effectue des vérifications ciblées sur les règles réellement risquées :
+
+• Un échange non adjacent est refusé ; un échange adjacent sans effet est annulé sans coût.
+• Les groupes qui se croisent ne comptent pas deux fois une case.
+• Les seuils 4/5/6/7+ créent les bons bonus.
+• Les cascades finissent avant de rendre la main ; une chaîne n’active pas deux fois un bonus.
+• La sphère se charge par les bonus et peut éliminer une couleur.
+• Deux sphères retirent une couche, sans supprimer toutes les couches d’un obstacle.
+• Un mélange conserve les objectifs et ne perd aucun objet de mission.
+• Un objectif atteint sur le dernier coup donne une victoire.
+• Une victoire rechargée ne recrédite pas une étoile.
+• Les 20 étoiles permettent bien d’accomplir les 15 tâches obligatoires.
+• Un double clic sur Aménager ne débite pas deux fois.
+• Le rechargement conserve l’état du jardin, les variantes et le Biodex.
+• Une seconde observation ne double pas le nombre d’espèces.
+• Une récolte ne peut pas être récupérée deux fois par rechargement.
+• Un changement de taille ne casse ni le plateau ni les cibles tactiles.
+
+Parcours de vérification indispensable : nouvelle partie → premier niveau gagné → première étoile → premier travail → première observation → carte Biodex → rechargement → reprise correcte. Vérifie aussi un parcours complet jusqu’au pot de miel.
+
+Les tests de logique ne remplacent pas le contrôle visuel. Inspecte les écrans du jardin, du puzzle, des travaux, d’une découverte et du rucher. Si tu n’as pas accès à un navigateur ou à une exécution réelle, indique précisément ce qui a été vérifié autrement et ce qui reste non exécuté.
+
+23. Critères d’acceptation du résultat
+
+Le résultat doit :
+
+1. Ressembler immédiatement à un jeu casual de jardin illustré.
+2. Permettre de jouer à un vrai match-3 et d’en comprendre l’objectif.
+3. Donner une récompense qui permet un changement visible du jardin.
+4. Faire vivre le Biodex à travers des rencontres dans la scène.
+5. Inclure une première expérience apicole courte et complète.
+6. Conserver toute la progression au rechargement.
+7. Distinguer visiblement contenu disponible et territoires futurs.
+8. Posséder une architecture et des données permettant d’ajouter un chapitre.
+
+Dans ton compte rendu final, donne le point d’entrée de l’aperçu si disponible, les contrôles de jeu, les fonctionnalités réellement présentes, les versions retenues, les vérifications exécutées et les limites restantes. Ne qualifie pas une maquette, un code non exécuté ou des images statiques de jeu terminé.
+
+24. Références officielles à consulter
+
+Gardenscapes : boucle, bonus et jardin
+
+• Présentation : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/15571-about-the-game-how-to-play-gardenscapes/
+• Règles des niveaux : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/15570-how-do-i-play-match-3-levels-1756230194/?p=ios
+• Seuils et effets des bonus : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/66-what-are-power-ups/
+• Charge multicolore : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/708-what-are-chargeable-power-ups/
+• Personnalisation et positions fixes : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/15584-how-do-i-personalize-an-area-in-the-garden/?l=en
+• Nouvelles zones : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/15992-how-do-i-unlock-new-areas-in-the-garden/?l=en
+• Vies : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/16023-how-to-get-lives-1760409350/?p=ios
+• Galerie officielle : https://play.google.com/store/apps/details?id=com.playrix.gardenscapes
+• Événements : https://playrix.helpshift.com/hc/en/5-gardenscapes/faq/15713-what-are-in-game-events-1758128686/?p=ios
+• Expéditions : https://playrix.helpshift.com/hc/en/5-gardenscapes/section/604-expedition/?p=ios
+
+Références complémentaires limitées à leur apport
+
+• Flutter, collection d’espèces et carnet : https://www.runawayplay.com/games/flutter-butterfly-sanctuary
+• Terra Nil, retour du vivant après transformation du milieu : https://www.terranil.com/
+
+Gardenscapes reste la référence dominante pour le gameplay et la présentation. Les deux références complémentaires ne doivent pas remplacer la boucle de puzzle et de restauration.
+
+Commande finale
+
+Construis maintenant cette première tranche de Biodex. Commence par une boucle complète et visible, puis développe le contenu et la finition dans l’ordre donné. Le but est que l’on puisse prendre le téléphone, jouer une partie, aménager son jardin, découvrir une espèce et avoir envie de continuer.
