@@ -11,6 +11,7 @@ import {
   grantExtraMoves,
   isValidShovelTarget,
   performSwap,
+  previewActionAffectedCells,
   RAINBOW_CAPACITY,
   shuffleBoard,
 } from './board';
@@ -394,4 +395,96 @@ test('createBoardFromLevel throws and shuffleBoard returns false cleanly when no
   const afterColors = deadlocked.cells.flat().map((c) => (c.piece?.kind === 'normal' ? c.piece.color : null));
   assert.deepEqual(afterColors, beforeColors);
 });
+
+test('resolution waves carry exact GravityMove.piece and postWave snapshots matching final state', () => {
+  const board = createBoardFromLevel(getLevelById(2));
+  const legalMove = findAvailableMoves(board).find((m) => m.type === 'swap' && m.b);
+  assert.ok(legalMove && legalMove.b);
+
+  const res = performSwap(board, legalMove!.a, legalMove!.b!);
+  assert.equal(res.valid, true);
+  assert.ok(res.waves.length >= 1);
+
+  for (const wave of res.waves) {
+    assert.ok(Array.isArray(wave.postWaveGoals));
+    assert.equal(typeof wave.postWaveRainbowCharge, 'number');
+    assert.equal(typeof wave.postWaveScore, 'number');
+    for (const gm of wave.gravityMoves) {
+      assert.ok(gm.piece, 'Every GravityMove must include its exact piece identity');
+      assert.equal(gm.piece.id, gm.pieceId);
+    }
+  }
+
+  const lastWave = res.waves[res.waves.length - 1];
+  assert.deepEqual(lastWave.postWaveGoals, res.state.goals);
+  assert.equal(lastWave.postWaveScore, res.state.score);
+  // If no sphere spawned at the end, postWaveRainbowCharge matches state.rainbowCharge (modulo combo +1)
+  if (!res.spawnedSphere) {
+    assert.ok(lastWave.postWaveRainbowCharge! <= res.state.rainbowCharge);
+  }
+});
+
+test('applyBreezeTool records complete shuffleMoves mapping every moved normal piece to its final cell', () => {
+  const board = createBoardFromLevel(
+    makeBaseLevel({
+      blockers: [
+        { row: 2, col: 2, kind: 'crate1' },
+        { row: 3, col: 3, kind: 'rope', color: 'berry' },
+      ],
+    }),
+  );
+  const res = applyBreezeTool(board);
+  assert.equal(res.valid, true);
+  assert.equal(res.waves.length, 1);
+  const shuffleMoves = res.waves[0].shuffleMoves;
+  assert.ok(shuffleMoves && shuffleMoves.length > 0, 'Breeze wave must include shuffleMoves');
+
+  for (const sm of shuffleMoves!) {
+    const destCell = res.state.cells[sm.to.row][sm.to.col];
+    assert.ok(destCell.piece && destCell.piece.id === sm.pieceId);
+    assert.equal(destCell.piece.kind, 'normal');
+  }
+});
+
+test('previewActionAffectedCells is strictly read-only and matches exact Chebyshev, sphere, and shovel rules', () => {
+  const board = createBoardFromLevel(
+    makeBaseLevel({
+      blockers: [
+        { row: 3, col: 3, kind: 'bonus_eclat' },
+        { row: 5, col: 5, kind: 'bonus_bourrasque' },
+        { row: 1, col: 1, kind: 'bonus_sphere' },
+        { row: 0, col: 7, kind: 'capsule' },
+      ],
+    }),
+  );
+  const beforeJson = JSON.stringify(board);
+
+  // Éclat (radius 1 -> 3x3 = 9 cells)
+  const eclatPreview = previewActionAffectedCells(board, { type: 'bonus', coord: { row: 3, col: 3 } });
+  assert.equal(eclatPreview.cells.length, 9);
+
+  // Bourrasque (radius 2 -> 5x5 = 25 cells)
+  const bourrasquePreview = previewActionAffectedCells(board, { type: 'bonus', coord: { row: 5, col: 5 } });
+  assert.equal(bourrasquePreview.cells.length, 25);
+
+  // Sphère -> dominant color cells + sphere itself
+  const spherePreview = previewActionAffectedCells(board, { type: 'bonus', coord: { row: 1, col: 1 } });
+  assert.ok(spherePreview.targetColor);
+  const expectedColorCount = board.cells
+    .flat()
+    .filter((c) => c.active && c.crateLayers === 0 && c.piece?.kind === 'normal' && c.piece.color === spherePreview.targetColor).length;
+  assert.equal(spherePreview.cells.length, expectedColorCount + 1);
+
+  // Shovel on capsule -> empty (refused)
+  const capsuleShovel = previewActionAffectedCells(board, { type: 'shovel', coord: { row: 0, col: 7 } });
+  assert.equal(capsuleShovel.cells.length, 0);
+
+  // Shovel on Éclat -> activates 3x3 area
+  const bonusShovel = previewActionAffectedCells(board, { type: 'shovel', coord: { row: 3, col: 3 } });
+  assert.equal(bonusShovel.cells.length, 9);
+
+  // Strictly read-only: board & RNG state untouched
+  assert.equal(JSON.stringify(board), beforeJson);
+});
+
 

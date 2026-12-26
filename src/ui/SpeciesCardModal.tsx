@@ -1,7 +1,8 @@
-import { useState } from 'react';
-import { Binoculars, CheckCircle2, BookOpen } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Binoculars, CheckCircle2, BookOpen, X } from 'lucide-react';
 import { SPECIES_BY_ID } from '../data/species';
 import { SpeciesIllustration } from '../assets/speciesArt';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface SpeciesCardModalProps {
   speciesId: string;
@@ -13,9 +14,10 @@ interface SpeciesCardModalProps {
 }
 
 /**
- * Two-beat wildlife encounter card:
- * 1) Short live observation vignette in the garden ("Observer")
- * 2) Reveals the illustrated Biodex species card with verified fact
+ * Two-beat voluntary wildlife encounter card:
+ * 1) Short live observation vignette in the garden — player can explicitly reveal
+ *    OR dismiss ("Plus tard" / X / Escape) without recording or blocking progression.
+ * 2) Reveals the illustrated Biodex species card with verified fact once voluntarily confirmed.
  */
 export function SpeciesCardModal({
   speciesId,
@@ -25,7 +27,10 @@ export function SpeciesCardModal({
   onOpenInBiodex,
   onClose,
 }: SpeciesCardModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef, onClose);
   const [revealed, setRevealed] = useState(false);
+
   const sp = SPECIES_BY_ID[speciesId];
   if (!sp) return null;
   const obs = sp.game.observations.find((o) => o.id === observationId) ?? sp.game.observations[0];
@@ -37,14 +42,15 @@ export function SpeciesCardModal({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label={revealed ? `Carte Biodex : ${sp.commonName}` : `Observation : ${obs.title}`}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65"
     >
       <div className="game-panel w-full max-w-sm rounded-3xl overflow-hidden">
-        {/* Top banner */}
-        <div className="px-4 py-3 bg-gradient-to-r from-[#F4BB42] via-[#F9CF66] to-[#F4BB42] border-b-2 border-[#A56B35] flex items-center justify-center gap-2 text-[#3A2207]">
+        {/* Top banner with explicit close control */}
+        <div className="relative px-4 py-3 bg-gradient-to-r from-[#F4BB42] via-[#F9CF66] to-[#F4BB42] border-b-2 border-[#A56B35] flex items-center justify-center gap-2 text-[#3A2207]">
           <Binoculars className="w-5 h-5" />
           <span className="font-display font-extrabold text-base">
             {revealed
@@ -53,10 +59,18 @@ export function SpeciesCardModal({
                 : 'Nouvelle observation !'
               : 'Rencontre au jardin'}
           </span>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer l’observation"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl bg-[#FFF7E4]/90 border border-[#A56B35] flex items-center justify-center text-[#3A2207] hover:bg-[#FFF7E4] cursor-pointer"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         <div className="p-5 space-y-4 text-center">
-          <div className="rounded-2xl overflow-hidden border-2 border-[#C8A874] h-44">
+          <div className="rounded-2xl overflow-hidden border-2 border-[#C8A874] aspect-[4/3] w-full">
             <SpeciesIllustration speciesId={sp.id} observationId={obs.id} discovered={revealed} />
           </div>
 
@@ -66,13 +80,25 @@ export function SpeciesCardModal({
                 <h3 className="font-display font-extrabold text-xl text-[#2D241B]">{obs.title}</h3>
                 <p className="text-sm text-[#594633] leading-relaxed">{obs.behaviorText}</p>
               </div>
-              <button
-                type="button"
-                onClick={handleReveal}
-                className="btn-game-green w-full py-3 rounded-2xl font-extrabold text-base cursor-pointer min-h-[48px]"
-              >
-                Révéler la carte Biodex
-              </button>
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  data-autofocus="true"
+                  data-testid="btn-species-reveal"
+                  onClick={handleReveal}
+                  className="btn-game-green w-full py-3 rounded-2xl font-extrabold text-base cursor-pointer min-h-[48px]"
+                >
+                  Révéler la carte Biodex
+                </button>
+                <button
+                  type="button"
+                  data-testid="btn-species-later"
+                  onClick={onClose}
+                  className="btn-game-cream w-full py-2.5 rounded-2xl font-extrabold text-sm cursor-pointer min-h-[44px]"
+                >
+                  Plus tard
+                </button>
+              </div>
             </>
           ) : (
             <>

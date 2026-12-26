@@ -135,3 +135,45 @@ test('saveProgress surfaces QuotaExceededError cleanly without crashing', () => 
     }
   }
 });
+
+test('parseAndValidateSave preserves legacy v1 settings and rejects invalid new settings fields', () => {
+  const base = createInitialProgress(1000);
+  const legacy = JSON.parse(JSON.stringify(base));
+  // Simulate a pre-redesign v1 save with only soundEnabled and reducedMotion
+  legacy.settings = {
+    soundEnabled: false,
+    reducedMotion: true,
+  };
+
+  const parsed = parseAndValidateSave(legacy, 2000);
+  assert.ok(parsed, 'Legacy v1 save missing new settings fields must still load');
+  assert.equal(parsed!.settings.soundEnabled, false);
+  assert.equal(parsed!.settings.reducedMotion, true);
+  assert.equal(parsed!.settings.controlMode, 'quick');
+  assert.equal(parsed!.settings.autoHintsEnabled, true);
+  assert.equal(parsed!.settings.hapticsEnabled, true);
+  assert.equal(parsed!.settings.lowGraphicsQuality, false);
+
+  // Explicit valid new settings round-trip
+  const custom = JSON.parse(JSON.stringify(base));
+  custom.settings.controlMode = 'tap_select';
+  custom.settings.autoHintsEnabled = false;
+  custom.settings.hapticsEnabled = false;
+  custom.settings.lowGraphicsQuality = true;
+  const parsedCustom = parseAndValidateSave(custom, 2000);
+  assert.ok(parsedCustom);
+  assert.equal(parsedCustom!.settings.controlMode, 'tap_select');
+  assert.equal(parsedCustom!.settings.autoHintsEnabled, false);
+  assert.equal(parsedCustom!.settings.hapticsEnabled, false);
+  assert.equal(parsedCustom!.settings.lowGraphicsQuality, true);
+
+  // Invalid controlMode or wrong boolean type must be rejected
+  const badControl = JSON.parse(JSON.stringify(base));
+  badControl.settings.controlMode = 'invalid_mode';
+  assert.equal(parseAndValidateSave(badControl, 2000), null);
+
+  const badHintFlag = JSON.parse(JSON.stringify(base));
+  badHintFlag.settings.autoHintsEnabled = 'yes';
+  assert.equal(parseAndValidateSave(badHintFlag, 2000), null);
+});
+

@@ -1,4 +1,4 @@
-import { GoalType, PieceColor } from '../core/types';
+import { BonusKind, GoalType, PieceColor } from '../core/types';
 
 export function HeartIcon({ className = 'w-6 h-6' }: { className?: string }) {
   return (
@@ -48,7 +48,6 @@ export function NotebookIcon({ className = 'w-10 h-10' }: { className?: string }
       <rect x="13" y="8" width="24" height="32" rx="4" fill="#9E6230" />
       <path d="M12 40h26a2 2 0 0 0 2-2v-3H12v5Z" fill="#FFF1D0" stroke="#40230D" strokeWidth="2" />
       <rect x="33" y="20" width="9" height="8" rx="2.5" fill="#F4BB42" stroke="#5B3610" strokeWidth="2" />
-      {/* Botanical leaf on cover */}
       <path d="M18 30c1-8 7-14 14-15-1 8-6 14-14 15Z" fill="#87BA48" stroke="#24532E" strokeWidth="2" strokeLinejoin="round" />
       <path d="M18 30l10-11" stroke="#E8F9C5" strokeWidth="1.5" strokeLinecap="round" />
     </svg>
@@ -60,7 +59,6 @@ export function BiodexCardsIcon({ className = 'w-10 h-10' }: { className?: strin
     <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
       <rect x="6" y="10" width="22" height="29" rx="4" transform="rotate(-10 17 24)" fill="#F3E2BA" stroke="#6B421F" strokeWidth="2.3" />
       <rect x="18" y="8" width="24" height="31" rx="4" transform="rotate(6 30 23)" fill="#FFF7E4" stroke="#6B421F" strokeWidth="2.4" />
-      {/* Stylized butterfly silhouette on top card */}
       <circle cx="29" cy="22" r="5" fill="#ED765C" stroke="#5A2216" strokeWidth="1.6" />
       <circle cx="34" cy="23" r="4.5" fill="#F4BB42" stroke="#5A2216" strokeWidth="1.6" />
       <path d="M23 32h14" stroke="#87BA48" strokeWidth="2.6" strokeLinecap="round" />
@@ -88,6 +86,70 @@ export function BreezeIcon({ className = 'w-8 h-8' }: { className?: string }) {
   );
 }
 
+export function RainbowFlowerIcon({ className = 'w-6 h-6' }: { className?: string }) {
+  const colors = ['#87BA48', '#ED765C', '#5CAEB4', '#A85CE0', '#F4BB42'];
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      {colors.map((fill, i) => {
+        const rad = ((i * 72 - 90) * Math.PI) / 180;
+        return (
+          <circle
+            key={fill}
+            cx={16 + Math.cos(rad) * 6.5}
+            cy={16 + Math.sin(rad) * 6.5}
+            r="5.6"
+            fill={fill}
+            stroke="#4B3018"
+            strokeWidth="1.6"
+          />
+        );
+      })}
+      <circle cx="16" cy="16" r="5" fill="#FFF2B8" stroke="#73440A" strokeWidth="1.8" />
+    </svg>
+  );
+}
+
+export function BonusKindIcon({ bonus, className = 'w-7 h-7' }: { bonus: BonusKind; className?: string }) {
+  if (bonus === 'sphere') return <RainbowFlowerIcon className={className} />;
+  if (bonus === 'eclat') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <path
+          d="M16 3l2.6 6.8L25 7l-2.8 6.4L29 16l-6.8 2.6L25 25l-6.4-2.8L16 29l-2.6-6.8L7 25l2.8-6.4L3 16l6.8-2.6L7 7l6.4 2.8L16 3Z"
+          fill="#FFE478"
+          stroke="#8F4D0E"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="16" cy="16" r="4" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  if (bonus === 'bourrasque') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <circle cx="16" cy="16" r="12" fill="#48A9B5" stroke="#F4BB42" strokeWidth="2.2" />
+        <path d="M9 13h10a2.5 2.5 0 1 0-2.5-2.5M8 17h14M11 21h9" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (bonus === 'tourbillon') {
+    return (
+      <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+        <circle cx="16" cy="16" r="12.5" fill="#ED765C" stroke="#FFF1D0" strokeWidth="2.2" />
+        <circle cx="16" cy="16" r="7" fill="none" stroke="#FFE37D" strokeWidth="2.5" strokeDasharray="8 4" />
+        <circle cx="16" cy="16" r="3" fill="#FFFFFF" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <circle cx="16" cy="16" r="12.5" fill="#3B8D44" stroke="#F4BB42" strokeWidth="2.4" />
+      <path d="M18 7l-7 10h5l-2 8 8-11h-5l1-7Z" fill="#FFF6C8" stroke="#73440A" strokeWidth="1.4" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 export function HoneyJarIcon({
   className = 'w-10 h-10',
   labelColor = '#FFF1D0',
@@ -99,13 +161,10 @@ export function HoneyJarIcon({
 }) {
   return (
     <svg viewBox="0 0 48 48" className={className} aria-hidden="true">
-      {/* Lid */}
       <rect x="13" y="6" width="22" height="8" rx="3" fill="#FFF7E4" stroke="#6B421F" strokeWidth="2.4" />
       <path d="M13 11h22" stroke="#D9A762" strokeWidth="2" />
-      {/* Glass body with golden honey */}
       <rect x="10" y="14" width="28" height="28" rx="8" fill="#F4BB42" stroke="#6B421F" strokeWidth="2.6" />
       <rect x="14" y="17" width="4" height="20" rx="2" fill="#FFF7C8" opacity="0.6" />
-      {/* Custom label */}
       <rect x="13" y="21" width="22" height="14" rx="3" fill={labelColor} stroke="#7A4C1E" strokeWidth="1.8" />
       <circle cx="24" cy="28" r="3.5" fill={accentColor} />
     </svg>
@@ -124,17 +183,17 @@ export function PieceOrGoalIcon({
   if (type === 'crate') {
     return (
       <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-        <rect x="3" y="3" width="26" height="26" rx="4" fill="#C68846" stroke="#6B421F" strokeWidth="2.4" />
-        <path d="M6 26L26 6M6 6h20v20H6z" fill="none" stroke="#6B421F" strokeWidth="2.2" />
+        <rect x="3" y="3" width="26" height="26" rx="4" fill="#D5964E" stroke="#6A3E1A" strokeWidth="2.4" />
+        <path d="M6 26L26 6M6 6h20v20H6z" fill="none" stroke="#6A3E1A" strokeWidth="2.2" />
       </svg>
     );
   }
   if (type === 'rope') {
     return (
       <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
-        <path d="M5 7l22 18M27 7L5 25" stroke="#6B421F" strokeWidth="5.5" strokeLinecap="round" />
-        <path d="M5 7l22 18M27 7L5 25" stroke="#E5C07B" strokeWidth="2.8" strokeLinecap="round" />
-        <circle cx="16" cy="16" r="4.5" fill="#D9AF6B" stroke="#6B421F" strokeWidth="2" />
+        <path d="M5 7l22 18M27 7L5 25" stroke="#4E2F10" strokeWidth="5.5" strokeLinecap="round" />
+        <path d="M5 7l22 18M27 7L5 25" stroke="#EAC482" strokeWidth="2.8" strokeLinecap="round" />
+        <circle cx="16" cy="16" r="4.5" fill="#D9AF6B" stroke="#4E2F10" strokeWidth="2" />
       </svg>
     );
   }

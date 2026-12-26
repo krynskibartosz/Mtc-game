@@ -1,6 +1,7 @@
 import { Map, Settings, Play, Sparkles } from 'lucide-react';
 import { GameProgress } from '../core/types';
 import {
+  areAllLevelsCompleted,
   getDiscoveredSpeciesCount,
   getNextUncompletedLevelId,
   hasAffordableTask,
@@ -42,6 +43,7 @@ export function GardenHud({
   onOpenSettings,
   onOpenLivesHelp,
 }: GardenHudProps) {
+  const allLevelsDone = areAllLevelsCompleted(progress);
   const nextLevelId = getNextUncompletedLevelId(progress);
   const canDoTask = hasAffordableTask(progress);
   const speciesCount = getDiscoveredSpeciesCount(progress);
@@ -201,18 +203,18 @@ export function GardenHud({
 
           <button
             type="button"
-            onClick={onPlayNextLevel}
+            onClick={allLevelsDone ? onOpenLevelSelect : onPlayNextLevel}
             data-testid="dock-jouer"
-            aria-label={`Jouer au niveau ${nextLevelId}`}
+            aria-label={allLevelsDone ? 'Rejouer un niveau du chapitre' : `Jouer au niveau ${nextLevelId}`}
             className="btn-game-green flex items-center gap-1.5 sm:gap-2.5 px-3.5 sm:px-7 py-2 sm:py-3 rounded-[20px] sm:rounded-[24px] min-h-[58px] sm:min-h-[66px] cursor-pointer"
           >
             <Play className="w-5 h-5 sm:w-7 sm:h-7 fill-white text-white shrink-0" />
             <div className="flex flex-col items-start leading-none">
               <span className="font-display font-extrabold text-lg sm:text-2xl tracking-wide whitespace-nowrap">
-                Jouer
+                {allLevelsDone ? 'Rejouer' : 'Jouer'}
               </span>
               <span className="mt-0.5 sm:mt-1 px-2 sm:px-2.5 py-0.5 rounded-full bg-[#FFF7E4] text-[#1D5432] text-[11px] sm:text-xs font-extrabold tabular-nums whitespace-nowrap shadow-xs [text-shadow:none]">
-                Niveau {nextLevelId}
+                {allLevelsDone ? '20/20 réussis' : `Niveau ${nextLevelId}`}
               </span>
             </div>
           </button>

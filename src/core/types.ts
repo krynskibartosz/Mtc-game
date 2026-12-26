@@ -96,9 +96,17 @@ export interface CellCoord {
 
 export interface GravityMove {
   pieceId: number;
+  piece: CellPiece;
   from: CellCoord;
   to: CellCoord;
   isNew: boolean;
+}
+
+export interface ShuffleMove {
+  pieceId: number;
+  piece: CellPiece;
+  from: CellCoord;
+  to: CellCoord;
 }
 
 export interface BonusExplosionEvent {
@@ -111,6 +119,7 @@ export interface BonusExplosionEvent {
 }
 
 export interface ResolutionWave {
+  matchedCells?: CellCoord[];
   cleared: Array<CellCoord & { pieceId: number; color?: PieceColor; kind: CellPiece['kind'] }>;
   damagedCrates: Array<CellCoord & { remainingLayers: 0 | 1 }>;
   cutRopes: CellCoord[];
@@ -119,6 +128,10 @@ export interface ResolutionWave {
   collectedCapsules: Array<CellCoord & { pieceId: number }>;
   gravityMoves: GravityMove[];
   shuffled: boolean;
+  shuffleMoves?: ShuffleMove[];
+  postWaveGoals: GoalProgress[];
+  postWaveRainbowCharge: number;
+  postWaveScore: number;
 }
 
 export interface MoveResult {
@@ -232,9 +245,15 @@ export interface ActiveAttempt {
   startedAt: number;
 }
 
+export type ControlMode = 'quick' | 'tap_select';
+
 export interface GameSettings {
   soundEnabled: boolean;
   reducedMotion: boolean;
+  controlMode: ControlMode;
+  autoHintsEnabled: boolean;
+  hapticsEnabled: boolean;
+  lowGraphicsQuality: boolean;
 }
 
 export interface GameProgress {

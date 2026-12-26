@@ -1,0 +1,100 @@
+{
+  "prepared_date": "2026-12-26",
+  "project": "BIODEX",
+  "editor_url": "https://aistudio.google.com/apps/19800c4b-6fde-4c82-bd8e-50ccc4b9dba6?showPreview=true&showAssistant=true",
+  "status": "Paquet préparé. Aucun envoi à AI Studio ni aucune implémentation ne sont attestés par ce manifeste.",
+  "files": [
+    {
+      "path": "00_LIRE_AVANT_EXECUTION.md",
+      "bytes": 4595,
+      "role": "document_de_contexte_ou_execution"
+    },
+    {
+      "path": "01_Prompt_execution_V2.txt",
+      "bytes": 11381,
+      "role": "document_de_contexte_ou_execution"
+    },
+    {
+      "path": "02_Etudes_et_revue.md",
+      "bytes": 20803,
+      "role": "document_de_contexte_ou_execution"
+    },
+    {
+      "path": "03_Assets_et_direction_visuelle.md",
+      "bytes": 9724,
+      "role": "document_de_contexte_ou_execution"
+    },
+    {
+      "path": "04_Recette_et_boucle_de_revision.md",
+      "bytes": 6675,
+      "role": "document_de_contexte_ou_execution"
+    },
+    {
+      "path": "05_Message_de_lancement.txt",
+      "bytes": 2322,
+      "role": "document_de_contexte_ou_execution"
+    },
+    {
+      "path": "assets/garden_terrain_base_1798303134746.jpg",
+      "bytes": 995575,
+      "width": 1376,
+      "height": 768,
+      "mode": "RGB",
+      "role": "image_existante_du_projet",
+      "source_commit": "6ff052e9f2dd3fb84692bad873be407068d710a5"
+    },
+    {
+      "path": "assets/match3_backdrop_1798303138687.jpg",
+      "bytes": 1136586,
+      "width": 1376,
+      "height": 768,
+      "mode": "RGB",
+      "role": "image_existante_du_projet",
+      "source_commit": "6ff052e9f2dd3fb84692bad873be407068d710a5"
+    },
+    {
+      "path": "assets/portrait_lina_1798303137286.jpg",
+      "bytes": 926916,
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGB",
+      "role": "image_existante_du_projet",
+      "source_commit": "6ff052e9f2dd3fb84692bad873be407068d710a5"
+    },
+    {
+      "path": "assets/portrait_noe_1798303134045.jpg",
+      "bytes": 863453,
+      "width": 1024,
+      "height": 1024,
+      "mode": "RGB",
+      "role": "image_existante_du_projet",
+      "source_commit": "6ff052e9f2dd3fb84692bad873be407068d710a5"
+    },
+    {
+      "path": "assets/title_key_art_1798303137505.jpg",
+      "bytes": 1137992,
+      "width": 1376,
+      "height": 768,
+      "mode": "RGB",
+      "role": "image_existante_du_projet",
+      "source_commit": "6ff052e9f2dd3fb84692bad873be407068d710a5"
+    },
+    {
+      "path": "assets/world_map_art_1798303137884.jpg",
+      "bytes": 1072009,
+      "width": 1376,
+      "height": 768,
+      "mode": "RGB",
+      "role": "image_existante_du_projet",
+      "source_commit": "6ff052e9f2dd3fb84692bad873be407068d710a5"
+    },
+    {
+      "path": "references/Biodex_reference_trois_ecrans.jpg",
+      "bytes": 667552,
+      "width": 1536,
+      "height": 1024,
+      "mode": "RGB",
+      "role": "reference_visuelle_non_interactive"
+    }
+  ]
+}

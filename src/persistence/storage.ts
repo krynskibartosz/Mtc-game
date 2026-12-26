@@ -5,6 +5,7 @@ import {
   BoardStatus,
   BonusKind,
   CellPiece,
+  ControlMode,
   GameProgress,
   GoalProgress,
   GoalType,
@@ -267,9 +268,38 @@ export function parseAndValidateSave(raw: unknown, now: number = Date.now()): Ga
 
   if (!isPlainObject(raw.settings)) return null;
   if (typeof raw.settings.soundEnabled !== 'boolean' || typeof raw.settings.reducedMotion !== 'boolean') return null;
+
+  let controlMode: ControlMode = 'quick';
+  if (raw.settings.controlMode !== undefined) {
+    if (raw.settings.controlMode !== 'quick' && raw.settings.controlMode !== 'tap_select') return null;
+    controlMode = raw.settings.controlMode;
+  }
+
+  let autoHintsEnabled = true;
+  if (raw.settings.autoHintsEnabled !== undefined) {
+    if (typeof raw.settings.autoHintsEnabled !== 'boolean') return null;
+    autoHintsEnabled = raw.settings.autoHintsEnabled;
+  }
+
+  let hapticsEnabled = true;
+  if (raw.settings.hapticsEnabled !== undefined) {
+    if (typeof raw.settings.hapticsEnabled !== 'boolean') return null;
+    hapticsEnabled = raw.settings.hapticsEnabled;
+  }
+
+  let lowGraphicsQuality = false;
+  if (raw.settings.lowGraphicsQuality !== undefined) {
+    if (typeof raw.settings.lowGraphicsQuality !== 'boolean') return null;
+    lowGraphicsQuality = raw.settings.lowGraphicsQuality;
+  }
+
   const settings = {
     soundEnabled: raw.settings.soundEnabled,
     reducedMotion: raw.settings.reducedMotion,
+    controlMode,
+    autoHintsEnabled,
+    hapticsEnabled,
+    lowGraphicsQuality,
   };
 
   // Validate optional activeAttempt strictly
@@ -324,20 +354,40 @@ export function parseAndValidateSave(raw: unknown, now: number = Date.now()): Ga
   );
 }
 
+function detectSystemReducedMotion(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  } catch {
+    return false;
+  }
+}
+
+function createInitialProgressForBrowser(now: number): GameProgress {
+  const initial = createInitialProgress(now);
+  if (detectSystemReducedMotion()) {
+    initial.settings.reducedMotion = true;
+  }
+  return initial;
+}
+
 export function loadProgress(now: number = Date.now()): { progress: GameProgress; recoveredFromCorruption: boolean } {
   try {
     const rawStr = window.localStorage.getItem(STORAGE_KEY);
     if (!rawStr) {
-      return { progress: createInitialProgress(now), recoveredFromCorruption: false };
+      return { progress: createInitialProgressForBrowser(now), recoveredFromCorruption: false };
     }
     const parsed = JSON.parse(rawStr);
     const validated = parseAndValidateSave(parsed, now);
     if (!validated) {
-      return { progress: createInitialProgress(now), recoveredFromCorruption: true };
+      return { progress: createInitialProgressForBrowser(now), recoveredFromCorruption: true };
     }
     return { progress: validated, recoveredFromCorruption: false };
   } catch {
-    return { progress: createInitialProgress(now), recoveredFromCorruption: true };
+    return { progress: createInitialProgressForBrowser(now), recoveredFromCorruption: true };
   }
 }
 

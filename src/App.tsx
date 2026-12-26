@@ -9,8 +9,9 @@ import {
   finalizeFailedOrAbandonedAttempt,
   getDiscoveredSpeciesCount,
   getNextUncompletedLevelId,
-  hasAffordableTask,
+  getPostVictoryRecommendation,
   markColonyObserved,
+  msUntilNextLife,
   recordSpeciesObservation,
   refillLivesDemo,
   resolveResumeState,
@@ -22,13 +23,14 @@ import {
 } from './core/progression';
 import { createBoardFromLevel } from './core/board';
 import { validateGameData } from './core/validation';
-import { DialogueLine, GameProgress, HoneyJar, MoveResult, ToolKind } from './core/types';
-import { getLevelById, LEVELS } from './data/levels';
-import { CHAPTER_COMPLETE_DIALOGUE, GARDEN_SLOTS } from './data/world';
+import { BoardState, DialogueLine, GameProgress, HoneyJar, MoveResult, ToolKind } from './core/types';
+import { getLevelById } from './data/levels';
+import { CHAPTER_COMPLETE_DIALOGUE, GARDEN_SLOTS, TASKS } from './data/world';
 import { clearSavedProgress, importProgressJson, loadProgress, saveProgress } from './persistence/storage';
-import { GameBridge } from './game/bridge';
+import { BoardSelectionInfo, BoardViewportRect, GameBridge, PresentedHudSnapshot } from './game/bridge';
 import { PhaserHost } from './game/PhaserHost';
 import { sound } from './game/sound';
+import { haptics } from './game/haptics';
 
 import { TitleScreen } from './ui/TitleScreen';
 import { GardenHud } from './ui/GardenHud';
@@ -50,6 +52,25 @@ const INTRO_DIALOGUE: DialogueLine[] = [
   },
 ];
 
+const EMPTY_SELECTION: BoardSelectionInfo = {
+  selected: null,
+  cursor: null,
+  selectedBonusKind: null,
+  sphereDominantColor: null,
+  canActivateSelectedBonus: false,
+  previewCellCount: 0,
+};
+
+function hudSnapshotFromBoard(board: BoardState): PresentedHudSnapshot {
+  return {
+    movesLeft: board.movesLeft,
+    goals: board.goals.map((g) => ({ ...g })),
+    rainbowCharge: board.rainbowCharge,
+    rainbowCapacity: board.rainbowCapacity,
+    score: board.score,
+  };
+}
+
 export default function App() {
   const initialLoad = useMemo(() => loadProgress(), []);
   const initialResume = useMemo(() => resolveResumeState(initialLoad.progress), [initialLoad.progress]);
@@ -65,9 +86,22 @@ export default function App() {
   const [inTitle, setInTitle] = useState(!autostart);
   const [sceneMode, setSceneMode] = useState<'garden' | 'board'>(initialResume.sceneMode);
   const [activeTool, setActiveTool] = useState<ToolKind | null>(null);
+  const [breezeConfirmOpen, setBreezeConfirmOpen] = useState(false);
   const [boardBusy, setBoardBusy] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+
+  // Decoupled visual presentation state for Match-3 HUD
+  const [presentedHud, setPresentedHud] = useState<PresentedHudSnapshot | null>(() =>
+    initialResume.progress.activeAttempt ? hudSnapshotFromBoard(initialResume.progress.activeAttempt.board) : null,
+  );
+  const [selectionInfo, setSelectionInfo] = useState<BoardSelectionInfo>(EMPTY_SELECTION);
+  const [introDismissed, setIntroDismissed] = useState(false);
+  const [liveAnnouncement, setLiveAnnouncement] = useState('');
+  const pendingVictoryRef = useRef<VictorySummary | null>(null);
+
+  // Task continuity target (remembered when player launches a level from TasksModal)
+  const [targetTaskId, setTargetTaskId] = useState<string | null>(null);
 
   // Modals & transient overlays
   const [showTasks, setShowTasks] = useState(false);
@@ -99,7 +133,7 @@ export default function App() {
     toastTimerRef.current = window.setTimeout(() => setToast(null), 2800);
   }, []);
 
-  // Validate content integrity once on mount (logs warning only if data corrupted)
+  // Validate content integrity once on mount
   useEffect(() => {
     const issues = validateGameData();
     if (issues.length > 0) {
@@ -110,9 +144,10 @@ export default function App() {
     }
   }, [initialLoad.recoveredFromCorruption, showToast]);
 
-  // Apply sound & reduced motion settings and persist atomically on every state change
+  // Apply audio, haptics & reduced motion settings and persist atomically
   useEffect(() => {
     sound.setEnabled(progress.settings.soundEnabled);
+    haptics.setEnabled(progress.settings.hapticsEnabled);
     document.documentElement.classList.toggle('reduced-motion', progress.settings.reducedMotion);
     const res = saveProgress(progress);
     if (!res.ok) {
@@ -128,12 +163,15 @@ export default function App() {
       document.body.dataset.state = 'title';
     } else if (isPaused) {
       document.body.dataset.state = 'paused';
-    } else if (victorySummary || progress.activeAttempt?.board.status === 'out_of_moves') {
+    } else if (
+      victorySummary ||
+      (!boardBusy && progress.activeAttempt?.board.status === 'out_of_moves')
+    ) {
       document.body.dataset.state = 'gameover';
     } else {
       document.body.dataset.state = 'playing';
     }
-  }, [inTitle, isPaused, victorySummary, progress.activeAttempt?.board.status]);
+  }, [inTitle, isPaused, victorySummary, boardBusy, progress.activeAttempt?.board.status]);
 
   // Tick 1s clock when lives are regenerating
   useEffect(() => {
@@ -146,44 +184,6 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [progress.lives, progress.maxLives]);
 
-  // Keyboard shortcut: Escape or P toggles pause in level, or closes open modal
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (inTitle) return;
-      if (e.key === 'Escape') {
-        if (showSettings) setShowSettings(false);
-        else if (showWorldMap) setShowWorldMap(false);
-        else if (showBiodex) setShowBiodex(false);
-        else if (showTasks) setShowTasks(false);
-        else if (showApiary) setShowApiary(false);
-        else if (showLevelSelect) setShowLevelSelect(false);
-        else if (showLivesModal) setShowLivesModal(false);
-        else if (customizingSlotId) setCustomizingSlotId(null);
-        else if (sceneMode === 'board' && !victorySummary && progressRef.current.activeAttempt?.board.status === 'playing') {
-          setIsPaused((p) => !p);
-        }
-      } else if ((e.key === 'p' || e.key === 'P') && sceneMode === 'board' && !victorySummary) {
-        if (progressRef.current.activeAttempt?.board.status === 'playing') {
-          setIsPaused((p) => !p);
-        }
-      }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [
-    inTitle,
-    sceneMode,
-    showSettings,
-    showWorldMap,
-    showBiodex,
-    showTasks,
-    showApiary,
-    showLevelSelect,
-    showLivesModal,
-    customizingSlotId,
-    victorySummary,
-  ]);
-
   // Create stable Phaser <-> React GameBridge initialized with the single authoritative initial scene
   const bridgeRef = useRef<GameBridge | null>(null);
   if (!bridgeRef.current) {
@@ -195,14 +195,31 @@ export default function App() {
         onRequestCustomizeSlot: () => {},
         onOpenApiary: () => {},
         onShowToast: () => {},
-        onBoardMoveResolved: () => {},
+        onBoardMoveAccepted: () => {},
+        onBoardPresentationStep: () => {},
+        onBoardPresentationComplete: () => {},
         onBoardAnimationBusyChange: () => {},
         onActiveToolConsumed: () => {},
+        onBoardSelectionChange: () => {},
+        onBoardFirstGesture: () => {},
+        onBoardLiveAnnouncement: () => {},
+        onRequestPause: () => {},
       },
       initialResume.sceneMode,
     );
   }
   const bridge = bridgeRef.current;
+
+  const requestPause = useCallback(() => {
+    if (sceneMode !== 'board') return;
+    if (victorySummary || progressRef.current.activeAttempt?.board.status !== 'playing') return;
+    sound.click();
+    setBreezeConfirmOpen(false);
+    setActiveTool(null);
+    bridge.setActiveTool(null);
+    bridge.fastForwardPresentation();
+    setIsPaused(true);
+  }, [bridge, sceneMode, victorySummary]);
 
   // Keep Phaser bridge synced with latest React callbacks
   useEffect(() => {
@@ -229,34 +246,70 @@ export default function App() {
       },
       onShowToast: showToast,
       onBoardAnimationBusyChange: (busy) => setBoardBusy(busy),
-      onActiveToolConsumed: () => setActiveTool(null),
-      onBoardMoveResolved: (result: MoveResult, consumedTool?: ToolKind) => {
+      onActiveToolConsumed: () => {
+        setActiveTool(null);
+        bridge.setActiveTool(null);
+      },
+      onBoardSelectionChange: (info) => setSelectionInfo(info),
+      onBoardFirstGesture: () => setIntroDismissed(true),
+      onBoardLiveAnnouncement: (text) => setLiveAnnouncement(text),
+      onRequestPause: requestPause,
+      // 1. Atomic authoritative commit IMMEDIATELY upon move acceptance (reload-safe!)
+      onBoardMoveAccepted: (result: MoveResult, consumedTool?: ToolKind) => {
+        setBreezeConfirmOpen(false);
+        // Moves counter updates immediately on acceptance; goals & Floraison track each wave
+        setPresentedHud((prev) =>
+          prev
+            ? { ...prev, movesLeft: result.state.movesLeft }
+            : hudSnapshotFromBoard(result.state),
+        );
+
         setProgress((prev) => {
           const updated = updateActiveAttemptBoard(prev, result.state, consumedTool);
           if (result.state.status === 'won') {
-            sound.victory();
             const claimed = claimLevelVictory(updated);
-            setVictorySummary({
+            pendingVictoryRef.current = {
               levelId: updated.activeAttempt!.levelId,
               score: result.state.score,
               starsEarned: claimed.starsEarned,
               coinsEarned: claimed.coinsEarned,
               isFirstClear: claimed.isFirstClear,
-            });
+            };
             return claimed.progress;
           }
           return updated;
         });
       },
+      // 2. Wave-by-wave HUD presentation progression
+      onBoardPresentationStep: (snapshot) => {
+        setPresentedHud(snapshot);
+      },
+      // 3. Presentation settled -> reveal Victory modal now (no arbitrary delay!)
+      onBoardPresentationComplete: (result: MoveResult) => {
+        setPresentedHud(hudSnapshotFromBoard(result.state));
+        if (result.state.status === 'won' && pendingVictoryRef.current) {
+          sound.victory();
+          haptics.victory();
+          setVictorySummary(pendingVictoryRef.current);
+          pendingVictoryRef.current = null;
+        }
+      },
     });
-  }, [bridge, showToast]);
+  }, [bridge, requestPause, showToast]);
 
   // Sync progress changes into Phaser scenes
   useEffect(() => {
     bridge.syncProgress(progress);
   }, [bridge, progress]);
 
-  // Pause Phaser canvas repainting while a full-screen overlay/modal is open
+  // Modal coverage determines BOTH Phaser sleep/input blocking AND background DOM `inert`
+  const showOutOfMovesModal =
+    !inTitle &&
+    sceneMode === 'board' &&
+    !victorySummary &&
+    !boardBusy &&
+    progress.activeAttempt?.board.status === 'out_of_moves';
+
   const isModalCoveringCanvas =
     inTitle ||
     showTasks ||
@@ -269,18 +322,58 @@ export default function App() {
     isPaused ||
     Boolean(victorySummary) ||
     Boolean(pendingSpeciesCard) ||
-    progress.activeAttempt?.board.status === 'out_of_moves';
+    Boolean(showOutOfMovesModal);
 
   useEffect(() => {
+    bridge.setInputBlocked(isModalCoveringCanvas);
     bridge.setRenderSleeping(isModalCoveringCanvas);
   }, [bridge, isModalCoveringCanvas]);
+
+  // Global keyboard shortcut for Pause ('p'/'P') and Escape when no dialog handles it
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (inTitle || isModalCoveringCanvas) return;
+      if (e.key === 'Escape') {
+        if (customizingSlotId) {
+          setCustomizingSlotId(null);
+        } else if (sceneMode === 'board') {
+          if (breezeConfirmOpen) {
+            setBreezeConfirmOpen(false);
+          } else if (activeTool) {
+            setActiveTool(null);
+            bridge.setActiveTool(null);
+          } else if (selectionInfo.selected) {
+            bridge.clearBoardSelection();
+          } else {
+            requestPause();
+          }
+        }
+      } else if ((e.key === 'p' || e.key === 'P') && sceneMode === 'board') {
+        requestPause();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [
+    inTitle,
+    isModalCoveringCanvas,
+    customizingSlotId,
+    sceneMode,
+    breezeConfirmOpen,
+    activeTool,
+    selectionInfo.selected,
+    bridge,
+    requestPause,
+  ]);
 
   // Sync mode switches into Phaser
   const switchToMode = useCallback(
     (mode: 'garden' | 'board') => {
       setSceneMode(mode);
       setActiveTool(null);
+      setBreezeConfirmOpen(false);
       setIsPaused(false);
+      setSelectionInfo(EMPTY_SELECTION);
       bridge.setActiveTool(null);
       bridge.setMode(mode);
     },
@@ -294,7 +387,6 @@ export default function App() {
     const active = document.activeElement as HTMLElement | null;
     active?.blur?.();
 
-    // Show Lina's warm 1-sentence welcome once on a brand new save
     if (!progressRef.current.seenDialogues['intro'] && Object.keys(progressRef.current.completedTasks).length === 0) {
       setProgress((prev) => ({
         ...prev,
@@ -306,7 +398,7 @@ export default function App() {
 
   // Launch a Match-3 level
   const launchLevel = useCallback(
-    (levelId: number) => {
+    (levelId: number, explicitTargetTaskId?: string | null) => {
       const level = getLevelById(levelId);
       const board = createBoardFromLevel(level);
       const res = startLevelAttempt(progressRef.current, levelId, board);
@@ -315,11 +407,18 @@ export default function App() {
         return;
       }
       sound.click();
+      pendingVictoryRef.current = null;
       setVictorySummary(null);
       setShowTasks(false);
       setShowLevelSelect(false);
       setCustomizingSlotId(null);
       setDialogue(null);
+      setIntroDismissed(false);
+      setLiveAnnouncement('');
+      if (explicitTargetTaskId !== undefined) {
+        setTargetTaskId(explicitTargetTaskId);
+      }
+      setPresentedHud(hudSnapshotFromBoard(board));
       setProgress(res.progress);
       bridge.syncProgress(res.progress);
       switchToMode('board');
@@ -330,13 +429,21 @@ export default function App() {
 
   const handlePlayNextLevel = useCallback(() => {
     const nextId = getNextUncompletedLevelId(progressRef.current);
-    launchLevel(nextId);
+    launchLevel(nextId, null);
   }, [launchLevel]);
+
+  const handlePlayForTask = useCallback(
+    (taskId: string) => {
+      const nextId = getNextUncompletedLevelId(progressRef.current);
+      launchLevel(nextId, taskId);
+    },
+    [launchLevel],
+  );
 
   // Complete a garden task atomically BEFORE playing celebration animation
   const handleCompleteTask = useCallback(
-    (taskId: string) => {
-      const tx = completeTaskTransaction(progressRef.current, taskId);
+    (taskId: string, chosenVariantId?: string) => {
+      const tx = completeTaskTransaction(progressRef.current, taskId, chosenVariantId);
       if (!tx.ok || !tx.task) {
         if (tx.reason) showToast(tx.reason);
         return;
@@ -345,17 +452,15 @@ export default function App() {
       setProgress(tx.progress);
       setShowTasks(false);
       setHighlightedTaskId(null);
+      setTargetTaskId((prev) => (prev === taskId ? null : prev));
 
-      // Trigger Phaser camera pan, character gesture, and spring reveal
       bridge.playTaskCelebration(tx.task.id, tx.task.slotId);
 
-      // Open variant picker if this slot has 3 customizable appearances
       const slot = GARDEN_SLOTS.find((s) => s.id === tx.task!.slotId);
-      if (slot?.variants && slot.variants.length > 0) {
+      if (!chosenVariantId && slot?.variants && slot.variants.length > 0) {
         setCustomizingSlotId(slot.id);
       }
 
-      // Trigger short dialogue after reveal
       if (tx.task.dialogueAfter.length > 0) {
         setDialogue(tx.task.dialogueAfter);
       }
@@ -400,12 +505,23 @@ export default function App() {
   }, [pendingSpeciesCard]);
 
   // Level outcome actions
-  const handleReturnFromVictory = useCallback(() => {
-    sound.click();
-    setVictorySummary(null);
-    setProgress((prev) => clearCompletedAttempt(prev));
-    switchToMode('garden');
-  }, [switchToMode]);
+  const finishVictoryAndReturn = useCallback(
+    (openTasksTaskId?: string | null, openHarvest = false) => {
+      sound.click();
+      pendingVictoryRef.current = null;
+      setVictorySummary(null);
+      setProgress((prev) => clearCompletedAttempt(prev));
+      switchToMode('garden');
+      if (openHarvest) {
+        setApiaryInitialAction('harvest');
+        setShowApiary(true);
+      } else if (openTasksTaskId !== undefined) {
+        setHighlightedTaskId(openTasksTaskId);
+        setShowTasks(true);
+      }
+    },
+    [switchToMode],
+  );
 
   const handleBuyExtraMoves = useCallback(() => {
     const res = buyExtraMovesTransaction(progressRef.current);
@@ -414,16 +530,23 @@ export default function App() {
       return;
     }
     sound.bonus();
+    const continuedBoard = res.progress.activeAttempt!.board;
     setProgress(res.progress);
-    bridge.loadBoard(res.progress.activeAttempt!.board);
+    setPresentedHud(hudSnapshotFromBoard(continuedBoard));
+    bridge.loadBoard(continuedBoard);
     showToast('+5 coups ajoutés ! Bonne chance !');
   }, [bridge, showToast]);
 
   const handleAbandonOrConfirmDefeat = useCallback(
     (restartLevelId?: number) => {
+      pendingVictoryRef.current = null;
       const fin = finalizeFailedOrAbandonedAttempt(progressRef.current);
       setProgress(fin.progress);
       setIsPaused(false);
+      setBreezeConfirmOpen(false);
+      setActiveTool(null);
+      bridge.setActiveTool(null);
+
       if (restartLevelId !== undefined) {
         const level = getLevelById(restartLevelId);
         const board = createBoardFromLevel(level);
@@ -433,6 +556,8 @@ export default function App() {
           setShowLivesModal(true);
           return;
         }
+        setIntroDismissed(false);
+        setPresentedHud(hudSnapshotFromBoard(board));
         setProgress(startRes.progress);
         bridge.syncProgress(startRes.progress);
         bridge.loadBoard(board);
@@ -444,24 +569,45 @@ export default function App() {
   );
 
   // Tools
-  const handleSelectShovel = useCallback(() => {
+  const handleToggleShovel = useCallback(() => {
     if (boardBusy || progressRef.current.tools.shovel <= 0) return;
     sound.click();
-    setActiveTool('shovel');
-    bridge.setActiveTool('shovel');
+    setBreezeConfirmOpen(false);
+    setActiveTool((prev) => {
+      const next = prev === 'shovel' ? null : 'shovel';
+      bridge.setActiveTool(next);
+      return next;
+    });
   }, [boardBusy, bridge]);
 
-  const handleCancelTool = useCallback(() => {
+  const handleCancelShovel = useCallback(() => {
+    sound.click();
     setActiveTool(null);
     bridge.setActiveTool(null);
   }, [bridge]);
 
-  const handleUseBreeze = useCallback(() => {
+  const handleRequestBreezeConfirm = useCallback(() => {
     if (boardBusy || progressRef.current.tools.breeze <= 0) return;
+    sound.click();
+    setActiveTool(null);
+    bridge.setActiveTool(null);
+    setBreezeConfirmOpen(true);
+  }, [boardBusy, bridge]);
+
+  const handleConfirmBreeze = useCallback(() => {
+    if (boardBusy || progressRef.current.tools.breeze <= 0) return;
+    setBreezeConfirmOpen(false);
     setActiveTool(null);
     bridge.setActiveTool(null);
     bridge.triggerBreezeTool();
   }, [boardBusy, bridge]);
+
+  const handleBoardViewportChange = useCallback(
+    (rect: BoardViewportRect) => {
+      bridge.setBoardViewportRect(rect);
+    },
+    [bridge],
+  );
 
   // Apiary actions
   const handleMarkColonyObserved = useCallback(() => {
@@ -482,6 +628,50 @@ export default function App() {
   );
 
   // Settings actions
+  const handleToggleSound = useCallback(
+    () => setProgress((p) => ({ ...p, settings: { ...p.settings, soundEnabled: !p.settings.soundEnabled } })),
+    [],
+  );
+  const handleToggleReducedMotion = useCallback(
+    () => setProgress((p) => ({ ...p, settings: { ...p.settings, reducedMotion: !p.settings.reducedMotion } })),
+    [],
+  );
+  const handleToggleControlMode = useCallback(
+    () =>
+      setProgress((p) => ({
+        ...p,
+        settings: {
+          ...p.settings,
+          controlMode: p.settings.controlMode === 'quick' ? 'tap_select' : 'quick',
+        },
+      })),
+    [],
+  );
+  const handleToggleAutoHints = useCallback(
+    () =>
+      setProgress((p) => ({
+        ...p,
+        settings: { ...p.settings, autoHintsEnabled: !p.settings.autoHintsEnabled },
+      })),
+    [],
+  );
+  const handleToggleHaptics = useCallback(
+    () =>
+      setProgress((p) => ({
+        ...p,
+        settings: { ...p.settings, hapticsEnabled: !p.settings.hapticsEnabled },
+      })),
+    [],
+  );
+  const handleToggleLowGraphics = useCallback(
+    () =>
+      setProgress((p) => ({
+        ...p,
+        settings: { ...p.settings, lowGraphicsQuality: !p.settings.lowGraphicsQuality },
+      })),
+    [],
+  );
+
   const handleRefillLivesDemo = useCallback(() => {
     sound.discover();
     setProgress((prev) => refillLivesDemo(prev));
@@ -494,14 +684,19 @@ export default function App() {
       const res = importProgressJson(jsonText);
       if (!res.progress) return { ok: false, error: res.error };
       const resumed = resolveResumeState(res.progress);
+      pendingVictoryRef.current = null;
       setProgress(resumed.progress);
       setVictorySummary(resumed.victorySummary);
+      setPresentedHud(
+        resumed.progress.activeAttempt ? hudSnapshotFromBoard(resumed.progress.activeAttempt.board) : null,
+      );
       setCustomizingSlotId(null);
       setPendingSpeciesCard(null);
       setDialogue(null);
       setShowApiary(false);
       setShowTasks(false);
       setShowBiodex(false);
+      setTargetTaskId(null);
       bridge.setLastGardenFocus(null);
       bridge.syncProgress(resumed.progress);
       switchToMode(resumed.sceneMode);
@@ -519,9 +714,12 @@ export default function App() {
       setStorageError(clearRes.error);
     }
     const fresh = createInitialProgress();
+    pendingVictoryRef.current = null;
     setProgress(fresh);
     setVictorySummary(null);
+    setPresentedHud(null);
     setCustomizingSlotId(null);
+    setTargetTaskId(null);
     setDialogue(INTRO_DIALOGUE);
     setShowSettings(false);
     setSettingsOpenBackup(false);
@@ -532,11 +730,159 @@ export default function App() {
 
   const activeAttempt = progress.activeAttempt;
   const activeLevel = activeAttempt ? getLevelById(activeAttempt.levelId) : null;
+  const activePresentedHud =
+    presentedHud ?? (activeAttempt ? hudSnapshotFromBoard(activeAttempt.board) : null);
+
+  const activeTargetTaskTitle = useMemo(() => {
+    if (!targetTaskId || progress.completedTasks[targetTaskId]) return null;
+    return TASKS.find((t) => t.id === targetTaskId)?.title ?? null;
+  }, [progress.completedTasks, targetTaskId]);
+
+  const victoryRecommendation = useMemo(() => {
+    if (!victorySummary) return null;
+    return getPostVictoryRecommendation(progress, victorySummary.levelId, targetTaskId);
+  }, [progress, targetTaskId, victorySummary]);
+
+  const handleVictoryPrimary = useCallback(() => {
+    if (!victoryRecommendation) return;
+    if (victoryRecommendation.kind === 'target_task') {
+      finishVictoryAndReturn(victoryRecommendation.targetTask?.id ?? null);
+    } else if (victoryRecommendation.kind === 'any_task') {
+      finishVictoryAndReturn(null);
+    } else if (victoryRecommendation.kind === 'harvest') {
+      finishVictoryAndReturn(undefined, true);
+    } else if (victoryRecommendation.kind === 'next_level' && victoryRecommendation.nextLevelId !== null) {
+      launchLevel(victoryRecommendation.nextLevelId);
+    } else {
+      finishVictoryAndReturn();
+    }
+  }, [finishVictoryAndReturn, launchLevel, victoryRecommendation]);
+
+  const handleVictorySecondary = useCallback(() => {
+    if (!victoryRecommendation) return;
+    if (victoryRecommendation.secondaryAction === 'next_level' && victoryRecommendation.nextLevelId !== null) {
+      launchLevel(victoryRecommendation.nextLevelId);
+    } else if (victoryRecommendation.secondaryAction === 'level_select') {
+      finishVictoryAndReturn();
+      setShowLevelSelect(true);
+    } else if (victoryRecommendation.secondaryAction === 'tasks') {
+      finishVictoryAndReturn(targetTaskId);
+    } else {
+      finishVictoryAndReturn();
+    }
+  }, [finishVictoryAndReturn, launchLevel, targetTaskId, victoryRecommendation]);
 
   return (
     <div className="relative w-full h-full overflow-hidden">
-      {/* Persistent Phaser Canvas Layer (GardenScene & BoardScene) */}
-      <PhaserHost bridge={bridge} />
+      {/* Underlying live game shell — marked inert whenever any modal is open so Tab never escapes! */}
+      <div
+        className="relative w-full h-full overflow-hidden"
+        inert={isModalCoveringCanvas ? true : undefined}
+        aria-hidden={isModalCoveringCanvas || undefined}
+      >
+        <PhaserHost bridge={bridge} />
+
+        {/* Garden HUD */}
+        {!inTitle && sceneMode === 'garden' && (
+          <GardenHud
+            progress={progress}
+            now={now}
+            onPlayNextLevel={handlePlayNextLevel}
+            onOpenLevelSelect={() => {
+              sound.click();
+              setShowLevelSelect(true);
+            }}
+            onOpenTasks={() => {
+              sound.click();
+              setHighlightedTaskId(null);
+              setShowTasks(true);
+            }}
+            onOpenBiodex={() => {
+              sound.click();
+              setBiodexInitialSpecies(null);
+              setShowBiodex(true);
+            }}
+            onOpenApiary={() => {
+              sound.click();
+              setApiaryInitialAction(null);
+              setShowApiary(true);
+            }}
+            onOpenWorldMap={() => {
+              sound.click();
+              setShowWorldMap(true);
+            }}
+            onOpenSettings={() => {
+              sound.click();
+              setSettingsOpenBackup(false);
+              setShowSettings(true);
+            }}
+            onOpenLivesHelp={() => {
+              sound.click();
+              setShowLivesModal(true);
+            }}
+          />
+        )}
+
+        {/* Match-3 Puzzle HUD */}
+        {!inTitle && sceneMode === 'board' && activeAttempt && activeLevel && activePresentedHud && (
+          <LevelHud
+            level={activeLevel}
+            board={activeAttempt.board}
+            presentedHud={activePresentedHud}
+            isReplay={Boolean(progress.completedLevels[activeLevel.id])}
+            targetTaskTitle={activeTargetTaskTitle}
+            shovelCount={progress.tools.shovel}
+            breezeCount={progress.tools.breeze}
+            activeTool={activeTool}
+            breezeConfirmOpen={breezeConfirmOpen}
+            isBusy={boardBusy}
+            inputBlocked={isModalCoveringCanvas}
+            selectionInfo={selectionInfo}
+            introDismissed={introDismissed}
+            liveAnnouncement={liveAnnouncement}
+            onDismissIntro={() => setIntroDismissed(true)}
+            onPause={requestPause}
+            onToggleShovel={handleToggleShovel}
+            onCancelShovel={handleCancelShovel}
+            onRequestBreezeConfirm={handleRequestBreezeConfirm}
+            onConfirmBreeze={handleConfirmBreeze}
+            onCancelBreeze={() => setBreezeConfirmOpen(false)}
+            onActivateSelectedBonus={() => bridge.activateSelectedBonus()}
+            onClearSelection={() => bridge.clearBoardSelection()}
+            onBoardViewportChange={handleBoardViewportChange}
+            onCursorChange={(coord) => bridge.setBoardCursor(coord)}
+            onActivateCursorCell={(coord) => bridge.activateBoardCursorCell(coord)}
+            onGridEscape={() => {
+              if (breezeConfirmOpen) setBreezeConfirmOpen(false);
+              else if (activeTool) handleCancelShovel();
+              else if (selectionInfo.selected) bridge.clearBoardSelection();
+              else requestPause();
+            }}
+          />
+        )}
+
+        {/* Floating Variant Appearance Picker Bar */}
+        {!inTitle && sceneMode === 'garden' && customizingSlotId && !showTasks && !showBiodex && !showApiary && (
+          <VariantPickerBar
+            slotId={customizingSlotId}
+            currentVariantId={progress.slotVariants[customizingSlotId] ?? ''}
+            onSelectVariant={handleSelectVariant}
+            onClose={() => setCustomizingSlotId(null)}
+          />
+        )}
+
+        {/* Character Dialogue Overlay */}
+        {!inTitle &&
+          sceneMode === 'garden' &&
+          dialogue &&
+          !customizingSlotId &&
+          !showTasks &&
+          !showBiodex &&
+          !showApiary &&
+          !pendingSpeciesCard && (
+            <DialogueOverlay lines={dialogue} onDone={() => setDialogue(null)} />
+          )}
+      </div>
 
       {/* Title Screen Awakening Overlay */}
       {inTitle && (
@@ -550,95 +896,14 @@ export default function App() {
         />
       )}
 
-      {/* Garden HUD */}
-      {!inTitle && sceneMode === 'garden' && (
-        <GardenHud
-          progress={progress}
-          now={now}
-          onPlayNextLevel={handlePlayNextLevel}
-          onOpenLevelSelect={() => {
-            sound.click();
-            setShowLevelSelect(true);
-          }}
-          onOpenTasks={() => {
-            sound.click();
-            setHighlightedTaskId(null);
-            setShowTasks(true);
-          }}
-          onOpenBiodex={() => {
-            sound.click();
-            setBiodexInitialSpecies(null);
-            setShowBiodex(true);
-          }}
-          onOpenApiary={() => {
-            sound.click();
-            setApiaryInitialAction(null);
-            setShowApiary(true);
-          }}
-          onOpenWorldMap={() => {
-            sound.click();
-            setShowWorldMap(true);
-          }}
-          onOpenSettings={() => {
-            sound.click();
-            setSettingsOpenBackup(false);
-            setShowSettings(true);
-          }}
-          onOpenLivesHelp={() => {
-            sound.click();
-            setShowLivesModal(true);
-          }}
-        />
-      )}
-
-      {/* Match-3 Puzzle HUD */}
-      {!inTitle && sceneMode === 'board' && activeAttempt && activeLevel && (
-        <LevelHud
-          level={activeLevel}
-          board={activeAttempt.board}
-          tools={progress.tools}
-          activeTool={activeTool}
-          busy={boardBusy}
-          onSelectShovel={handleSelectShovel}
-          onUseBreeze={handleUseBreeze}
-          onCancelTool={handleCancelTool}
-          onPause={() => {
-            sound.click();
-            setIsPaused(true);
-          }}
-        />
-      )}
-
-      {/* Floating Variant Appearance Picker Bar */}
-      {!inTitle && sceneMode === 'garden' && customizingSlotId && !showTasks && !showBiodex && !showApiary && (
-        <VariantPickerBar
-          slotId={customizingSlotId}
-          currentVariantId={progress.slotVariants[customizingSlotId] ?? ''}
-          onSelectVariant={handleSelectVariant}
-          onClose={() => setCustomizingSlotId(null)}
-        />
-      )}
-
-      {/* Character Dialogue Overlay (only when no blocking full modal is open) */}
-      {!inTitle &&
-        sceneMode === 'garden' &&
-        dialogue &&
-        !customizingSlotId &&
-        !showTasks &&
-        !showBiodex &&
-        !showApiary &&
-        !pendingSpeciesCard && (
-          <DialogueOverlay lines={dialogue} onDone={() => setDialogue(null)} />
-        )}
-
-      {/* Modals */}
+      {/* Modals (outside inert wrapper so keyboard focus stays strictly trapped inside!) */}
       {showTasks && (
         <TasksModal
           progress={progress}
           highlightedTaskId={highlightedTaskId}
           onFocusSlot={handleFocusSlot}
           onCompleteTask={handleCompleteTask}
-          onGoPlayLevel={handlePlayNextLevel}
+          onGoPlayLevel={handlePlayForTask}
           onOpenApiary={() => {
             setShowTasks(false);
             setApiaryInitialAction(
@@ -697,7 +962,7 @@ export default function App() {
       {showLevelSelect && (
         <LevelSelectModal
           progress={progress}
-          onSelectLevel={launchLevel}
+          onSelectLevel={(id) => launchLevel(id, null)}
           onClose={() => setShowLevelSelect(false)}
         />
       )}
@@ -705,6 +970,7 @@ export default function App() {
       {showLivesModal && (
         <LivesModal
           progress={progress}
+          now={now}
           onRefillDemo={handleRefillLivesDemo}
           onClose={() => setShowLivesModal(false)}
         />
@@ -715,12 +981,12 @@ export default function App() {
           progress={progress}
           initialShowBackup={settingsOpenBackup}
           storageError={storageError}
-          onToggleSound={() =>
-            setProgress((p) => ({ ...p, settings: { ...p.settings, soundEnabled: !p.settings.soundEnabled } }))
-          }
-          onToggleReducedMotion={() =>
-            setProgress((p) => ({ ...p, settings: { ...p.settings, reducedMotion: !p.settings.reducedMotion } }))
-          }
+          onToggleSound={handleToggleSound}
+          onToggleReducedMotion={handleToggleReducedMotion}
+          onToggleControlMode={handleToggleControlMode}
+          onToggleAutoHints={handleToggleAutoHints}
+          onToggleHaptics={handleToggleHaptics}
+          onToggleLowGraphics={handleToggleLowGraphics}
           onRefillLivesDemo={handleRefillLivesDemo}
           onImportSave={handleImportSave}
           onResetSave={handleResetSave}
@@ -732,49 +998,54 @@ export default function App() {
       )}
 
       {/* Match-3 Outcome Modals */}
-      {sceneMode === 'board' && isPaused && activeAttempt && activeLevel && (
+      {!inTitle && sceneMode === 'board' && isPaused && activeAttempt && activeLevel && (
         <PauseModal
           level={activeLevel}
           hadValidMove={activeAttempt.board.hadValidMove}
+          soundEnabled={progress.settings.soundEnabled}
+          controlMode={progress.settings.controlMode}
+          autoHintsEnabled={progress.settings.autoHintsEnabled}
+          onToggleSound={handleToggleSound}
+          onToggleControlMode={handleToggleControlMode}
+          onToggleAutoHints={handleToggleAutoHints}
           onResume={() => setIsPaused(false)}
           onRestart={() => handleAbandonOrConfirmDefeat(activeLevel.id)}
           onReturnGarden={() => handleAbandonOrConfirmDefeat()}
         />
       )}
 
-      {sceneMode === 'board' && victorySummary && (
+      {!inTitle && sceneMode === 'board' && victorySummary && victoryRecommendation && (
         <VictoryModal
           level={getLevelById(victorySummary.levelId)}
           score={victorySummary.score}
           starsEarned={victorySummary.starsEarned}
           coinsEarned={victorySummary.coinsEarned}
           isFirstClear={victorySummary.isFirstClear}
-          hasTaskReady={hasAffordableTask(progress)}
-          onReturnGarden={handleReturnFromVictory}
-          onPlayNext={() => launchLevel(Math.min(LEVELS.length, victorySummary.levelId + 1))}
-          hasNextLevel={victorySummary.levelId < LEVELS.length}
+          recommendation={victoryRecommendation}
+          onPrimaryAction={handleVictoryPrimary}
+          onSecondaryAction={handleVictorySecondary}
         />
       )}
 
-      {sceneMode === 'board' &&
-        !victorySummary &&
-        activeAttempt &&
-        activeAttempt.board.status === 'out_of_moves' && (
-          <OutOfMovesModal
-            board={activeAttempt.board}
-            coins={progress.coins}
-            onBuyExtraMoves={handleBuyExtraMoves}
-            onRestart={() => handleAbandonOrConfirmDefeat(activeAttempt.levelId)}
-            onReturnGarden={() => handleAbandonOrConfirmDefeat()}
-          />
-        )}
+      {showOutOfMovesModal && activeAttempt && (
+        <OutOfMovesModal
+          board={activeAttempt.board}
+          coins={progress.coins}
+          lives={progress.lives}
+          nextLifeMs={msUntilNextLife(progress, now)}
+          onBuyExtraMoves={handleBuyExtraMoves}
+          onRestart={() => handleAbandonOrConfirmDefeat(activeAttempt.levelId)}
+          onReturnGarden={() => handleAbandonOrConfirmDefeat()}
+          onRefillLivesDemo={handleRefillLivesDemo}
+        />
+      )}
 
-      {/* Storage persistence warning banner (never lose in-memory progress silently) */}
+      {/* Storage persistence warning banner (always reachable even over Pause / Victory / OutOfMoves!) */}
       {!inTitle && storageError && !showSettings && (
         <div
           role="alert"
           data-testid="storage-error-banner"
-          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md px-3.5 py-2.5 rounded-2xl bg-[#6B2114]/95 border-2 border-[#F4BB42] text-[#FFF7E4] text-xs font-bold shadow-xl flex items-center justify-between gap-2.5"
+          className="fixed top-3 left-1/2 -translate-x-1/2 z-[60] w-[92vw] max-w-md px-3.5 py-2.5 rounded-2xl bg-[#6B2114] border-2 border-[#F4BB42] text-[#FFF7E4] text-xs font-bold shadow-xl flex items-center justify-between gap-2.5"
         >
           <span className="leading-snug">{storageError}</span>
           <button
@@ -794,7 +1065,7 @@ export default function App() {
       {toast && (
         <div
           role="status"
-          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl bg-[#2D241B]/92 border-2 border-[#F4BB42] text-[#FFF7E4] text-xs sm:text-sm font-bold shadow-xl max-w-[90vw] text-center pointer-events-none"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-[55] px-4 py-2 rounded-2xl bg-[#2D241B]/95 border-2 border-[#F4BB42] text-[#FFF7E4] text-xs sm:text-sm font-bold shadow-xl max-w-[90vw] text-center pointer-events-none"
         >
           {toast}
         </div>

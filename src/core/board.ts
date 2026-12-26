@@ -6,12 +6,14 @@ import {
   BonusKind,
   CellCoord,
   CellPiece,
+  GoalProgress,
   GravityMove,
   LevelDefinition,
   MoveResult,
   PIECE_COLOR_ORDER,
   PieceColor,
   ResolutionWave,
+  ShuffleMove,
 } from './types';
 import { pickRandom, randomInt } from './rng';
 
@@ -264,6 +266,190 @@ export function getMostAbundantColor(state: BoardState): PieceColor {
     }
   }
   return bestColor;
+}
+
+function createEmptyWave(state: BoardState): ResolutionWave {
+  return {
+    cleared: [],
+    damagedCrates: [],
+    cutRopes: [],
+    createdBonuses: [],
+    explosions: [],
+    collectedCapsules: [],
+    gravityMoves: [],
+    shuffled: false,
+    postWaveGoals: state.goals.map((g) => ({ ...g })),
+    postWaveRainbowCharge: state.rainbowCharge,
+    postWaveScore: state.score,
+  };
+}
+
+function finalizeWaveSnapshot(wave: ResolutionWave, state: BoardState): void {
+  wave.postWaveGoals = state.goals.map((g) => ({ ...g }));
+  wave.postWaveRainbowCharge = state.rainbowCharge;
+  wave.postWaveScore = state.score;
+}
+
+function captureNormalPositions(state: BoardState): Map<number, CellCoord> {
+  const map = new Map<number, CellCoord>();
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      const p = state.cells[r][c].piece;
+      if (p && p.kind === 'normal') {
+        map.set(p.id, { row: r, col: c });
+      }
+    }
+  }
+  return map;
+}
+
+function computeShuffleMoves(before: Map<number, CellCoord>, state: BoardState): ShuffleMove[] {
+  const moves: ShuffleMove[] = [];
+  for (let r = 0; r < state.rows; r++) {
+    for (let c = 0; c < state.cols; c++) {
+      const p = state.cells[r][c].piece;
+      if (!p || p.kind !== 'normal') continue;
+      const from = before.get(p.id);
+      if (from) {
+        moves.push({
+          pieceId: p.id,
+          piece: { ...p },
+          from,
+          to: { row: r, col: c },
+        });
+      }
+    }
+  }
+  return moves;
+}
+
+export interface ActionPreviewResult {
+  cells: CellCoord[];
+  targetColor?: PieceColor;
+  label?: string;
+}
+
+/**
+ * Pure, read-only preview of the exact cells affected by a bonus activation,
+ * bonus swap, or shovel target. Never mutates BoardState or RNG state.
+ */
+export function previewActionAffectedCells(
+  state: BoardState,
+  action:
+    | { type: 'bonus'; coord: CellCoord; targetColor?: PieceColor }
+    | { type: 'swap'; from: CellCoord; to: CellCoord }
+    | { type: 'shovel'; coord: CellCoord },
+): ActionPreviewResult {
+  const seen = new Set<string>();
+  const cells: CellCoord[] = [];
+  const addCoord = (pt: CellCoord) => {
+    if (!inBounds(state, pt.row, pt.col)) return;
+    const k = keyOf(pt.row, pt.col);
+    if (!seen.has(k)) {
+      seen.add(k);
+      cells.push(pt);
+    }
+  };
+
+  const addSphereTargets = (targetColor: PieceColor) => {
+    for (let r = 0; r < state.rows; r++) {
+      for (let c = 0; c < state.cols; c++) {
+        const cell = state.cells[r][c];
+        if (cell.active && cell.crateLayers === 0 && isNormal(cell.piece) && cell.piece.color === targetColor) {
+          addCoord({ row: r, col: c });
+        }
+      }
+    }
+  };
+
+  if (action.type === 'bonus') {
+    if (!inBounds(state, action.coord.row, action.coord.col)) return { cells };
+    const cell = state.cells[action.coord.row][action.coord.col];
+    if (cell.crateLayers > 0 || cell.rope || !cell.piece || cell.piece.kind !== 'bonus') {
+      return { cells };
+    }
+    addCoord(action.coord);
+    if (cell.piece.bonus === 'sphere') {
+      const targetColor = action.targetColor ?? getMostAbundantColor(state);
+      addSphereTargets(targetColor);
+      return { cells, targetColor };
+    }
+    const radius = BONUS_RADIUS[cell.piece.bonus];
+    for (const pt of getChebyshevArea(state, action.coord, radius)) {
+      addCoord(pt);
+    }
+    return { cells };
+  }
+
+  if (action.type === 'shovel') {
+    if (!isValidShovelTarget(state, action.coord)) return { cells };
+    const cell = state.cells[action.coord.row][action.coord.col];
+    addCoord(action.coord);
+    if (cell.crateLayers === 0 && !cell.rope && cell.piece?.kind === 'bonus') {
+      if (cell.piece.bonus === 'sphere') {
+        const targetColor = getMostAbundantColor(state);
+        addSphereTargets(targetColor);
+        return { cells, targetColor };
+      }
+      const radius = BONUS_RADIUS[cell.piece.bonus];
+      for (const pt of getChebyshevArea(state, action.coord, radius)) {
+        addCoord(pt);
+      }
+    }
+    return { cells };
+  }
+
+  // swap preview
+  if (!isAdjacent(action.from, action.to)) return { cells };
+  if (!inBounds(state, action.from.row, action.from.col) || !inBounds(state, action.to.row, action.to.col)) {
+    return { cells };
+  }
+  const cellA = state.cells[action.from.row][action.from.col];
+  const cellB = state.cells[action.to.row][action.to.col];
+  if (!canSwapCell(cellA) || !canSwapCell(cellB)) return { cells };
+
+  const pA = cellA.piece!;
+  const pB = cellB.piece!;
+
+  if (isSphere(pA) && isSphere(pB)) {
+    for (let r = 0; r < state.rows; r++) {
+      for (let c = 0; c < state.cols; c++) {
+        if (state.cells[r][c].active) addCoord({ row: r, col: c });
+      }
+    }
+    return { cells };
+  }
+  if ((isSphere(pA) && isNormal(pB)) || (isSphere(pB) && isNormal(pA))) {
+    const targetColor = isNormal(pA) ? pA.color : (pB as { color: PieceColor }).color;
+    addCoord(action.from);
+    addCoord(action.to);
+    addSphereTargets(targetColor);
+    return { cells, targetColor };
+  }
+  if ((isSphere(pA) && isAreaBonus(pB)) || (isSphere(pB) && isAreaBonus(pA))) {
+    const bonusDest = isAreaBonus(pA) ? action.to : action.from;
+    const bonusKind = isAreaBonus(pA) ? pA.bonus : (pB as { bonus: AreaBonusKind }).bonus;
+    const targetColor = getMostAbundantColor(state);
+    addCoord(action.from);
+    addCoord(action.to);
+    for (const pt of getChebyshevArea(state, bonusDest, BONUS_RADIUS[bonusKind])) {
+      addCoord(pt);
+    }
+    addSphereTargets(targetColor);
+    return { cells, targetColor };
+  }
+  if (isAreaBonus(pA) && isAreaBonus(pB)) {
+    for (const pt of getChebyshevArea(state, action.to, BONUS_RADIUS[pA.bonus])) addCoord(pt);
+    for (const pt of getChebyshevArea(state, action.from, BONUS_RADIUS[pB.bonus])) addCoord(pt);
+    return { cells };
+  }
+  if ((isAreaBonus(pA) && isNormal(pB)) || (isAreaBonus(pB) && isNormal(pA))) {
+    const bonusDest = isAreaBonus(pA) ? action.to : action.from;
+    const bonusKind = isAreaBonus(pA) ? pA.bonus : (pB as { bonus: AreaBonusKind }).bonus;
+    for (const pt of getChebyshevArea(state, bonusDest, BONUS_RADIUS[bonusKind])) addCoord(pt);
+    return { cells };
+  }
+  return { cells };
 }
 
 function incrementGoal(state: BoardState, type: 'collect' | 'crate' | 'rope' | 'capsule', color?: PieceColor) {
@@ -667,6 +853,7 @@ function applyGravityAndRefill(state: BoardState): {
               state.cells[readRow][c].piece = null;
               gravityMoves.push({
                 pieceId: p.id,
+                piece: { ...p },
                 from: { row: readRow, col: c },
                 to: { row: writeRow, col: c },
                 isNew: false,
@@ -701,6 +888,7 @@ function applyGravityAndRefill(state: BoardState): {
             state.cells[fillRow][c].piece = newPiece;
             gravityMoves.push({
               pieceId: newPiece.id,
+              piece: { ...newPiece },
               from: { row: -spawnOffset, col: c },
               to: { row: fillRow, col: c },
               isNew: true,
@@ -880,16 +1068,8 @@ function finishResolutionLoop(
     const groups = findMatchGroups(state);
     if (groups.length === 0) break;
 
-    const wave: ResolutionWave = {
-      cleared: [],
-      damagedCrates: [],
-      cutRopes: [],
-      createdBonuses: [],
-      explosions: [],
-      collectedCapsules: [],
-      gravityMoves: [],
-      shuffled: false,
-    };
+    const wave = createEmptyWave(state);
+    wave.matchedCells = [];
 
     const damagedThisWave = new Set<string>();
     const clearedThisWave = new Set<string>();
@@ -926,6 +1106,7 @@ function finishResolutionLoop(
         const k = keyOf(pt.row, pt.col);
         if (seenMatchedCells.has(k)) continue;
         seenMatchedCells.add(k);
+        wave.matchedCells.push({ row: pt.row, col: pt.col });
 
         hitCellOnce(ctx, pt, true, bonusQueue);
 
@@ -965,6 +1146,7 @@ function finishResolutionLoop(
     const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
     wave.gravityMoves = gravityMoves;
     wave.collectedCapsules = collectedCapsules;
+    finalizeWaveSnapshot(wave, state);
 
     waves.push(wave);
     preferredAnchor = undefined;
@@ -1010,18 +1192,14 @@ function finishResolutionLoop(
 
   // Check for deadlock and shuffle without costing a move or losing mission items
   if (findAvailableMoves(state).length === 0) {
+    const beforeShuffle = captureNormalPositions(state);
     const didShuffle = shuffleBoard(state);
     if (didShuffle) {
-      waves.push({
-        cleared: [],
-        damagedCrates: [],
-        cutRopes: [],
-        createdBonuses: [],
-        explosions: [],
-        collectedCapsules: [],
-        gravityMoves: [],
-        shuffled: true,
-      });
+      const shuffleWave = createEmptyWave(state);
+      shuffleWave.shuffled = true;
+      shuffleWave.shuffleMoves = computeShuffleMoves(beforeShuffle, state);
+      finalizeWaveSnapshot(shuffleWave, state);
+      waves.push(shuffleWave);
     }
   }
 
@@ -1066,16 +1244,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     state.movesLeft -= 1;
     state.hadValidMove = true;
 
-    const wave: ResolutionWave = {
-      cleared: [],
-      damagedCrates: [],
-      cutRopes: [],
-      createdBonuses: [],
-      explosions: [],
-      collectedCapsules: [],
-      gravityMoves: [],
-      shuffled: false,
-    };
+    const wave = createEmptyWave(state);
 
     const damagedThisWave = new Set<string>();
     const clearedThisWave = new Set<string>();
@@ -1124,6 +1293,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
     wave.gravityMoves = gravityMoves;
     wave.collectedCapsules = collectedCapsules;
+    finalizeWaveSnapshot(wave, state);
     waves.push(wave);
 
     const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1139,16 +1309,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     const spherePiece = state.cells[sphereCell.row][sphereCell.col].piece!;
     const targetColor = isNormal(pieceA) ? pieceA.color : (pieceB as { color: PieceColor }).color;
 
-    const wave: ResolutionWave = {
-      cleared: [],
-      damagedCrates: [],
-      cutRopes: [],
-      createdBonuses: [],
-      explosions: [],
-      collectedCapsules: [],
-      gravityMoves: [],
-      shuffled: false,
-    };
+    const wave = createEmptyWave(state);
 
     const ctx: WaveEffectContext = {
       state,
@@ -1169,6 +1330,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
     wave.gravityMoves = gravityMoves;
     wave.collectedCapsules = collectedCapsules;
+    finalizeWaveSnapshot(wave, state);
     waves.push(wave);
 
     const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1187,16 +1349,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
 
     const targetColor = getMostAbundantColor(state);
 
-    const wave: ResolutionWave = {
-      cleared: [],
-      damagedCrates: [],
-      cutRopes: [],
-      createdBonuses: [],
-      explosions: [],
-      collectedCapsules: [],
-      gravityMoves: [],
-      shuffled: false,
-    };
+    const wave = createEmptyWave(state);
 
     const ctx: WaveEffectContext = {
       state,
@@ -1224,6 +1377,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
     wave.gravityMoves = gravityMoves;
     wave.collectedCapsules = collectedCapsules;
+    finalizeWaveSnapshot(wave, state);
     waves.push(wave);
 
     const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1235,16 +1389,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     state.movesLeft -= 1;
     state.hadValidMove = true;
 
-    const wave: ResolutionWave = {
-      cleared: [],
-      damagedCrates: [],
-      cutRopes: [],
-      createdBonuses: [],
-      explosions: [],
-      collectedCapsules: [],
-      gravityMoves: [],
-      shuffled: false,
-    };
+    const wave = createEmptyWave(state);
 
     const pAtFrom = cellA.piece as { id: number; kind: 'bonus'; bonus: AreaBonusKind };
     const pAtTo = cellB.piece as { id: number; kind: 'bonus'; bonus: AreaBonusKind };
@@ -1275,6 +1420,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
     wave.gravityMoves = gravityMoves;
     wave.collectedCapsules = collectedCapsules;
+    finalizeWaveSnapshot(wave, state);
     waves.push(wave);
 
     const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1293,16 +1439,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
       bonus: AreaBonusKind;
     };
 
-    const wave: ResolutionWave = {
-      cleared: [],
-      damagedCrates: [],
-      cutRopes: [],
-      createdBonuses: [],
-      explosions: [],
-      collectedCapsules: [],
-      gravityMoves: [],
-      shuffled: false,
-    };
+    const wave = createEmptyWave(state);
 
     const ctx: WaveEffectContext = {
       state,
@@ -1322,6 +1459,7 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
     wave.gravityMoves = gravityMoves;
     wave.collectedCapsules = collectedCapsules;
+    finalizeWaveSnapshot(wave, state);
     waves.push(wave);
 
     const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1371,16 +1509,7 @@ export function activateBonusAt(prevState: BoardState, coord: CellCoord): MoveRe
   const waves: ResolutionWave[] = [];
   const areaBonusesActivatedInAction = { count: 0 };
 
-  const wave: ResolutionWave = {
-    cleared: [],
-    damagedCrates: [],
-    cutRopes: [],
-    createdBonuses: [],
-    explosions: [],
-    collectedCapsules: [],
-    gravityMoves: [],
-    shuffled: false,
-  };
+  const wave = createEmptyWave(state);
 
   const ctx: WaveEffectContext = {
     state,
@@ -1401,6 +1530,7 @@ export function activateBonusAt(prevState: BoardState, coord: CellCoord): MoveRe
   const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
   wave.gravityMoves = gravityMoves;
   wave.collectedCapsules = collectedCapsules;
+  finalizeWaveSnapshot(wave, state);
   waves.push(wave);
 
   const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1433,16 +1563,7 @@ export function applyShovelTool(prevState: BoardState, coord: CellCoord): MoveRe
   const waves: ResolutionWave[] = [];
   const areaBonusesActivatedInAction = { count: 0 };
 
-  const wave: ResolutionWave = {
-    cleared: [],
-    damagedCrates: [],
-    cutRopes: [],
-    createdBonuses: [],
-    explosions: [],
-    collectedCapsules: [],
-    gravityMoves: [],
-    shuffled: false,
-  };
+  const wave = createEmptyWave(state);
 
   const ctx: WaveEffectContext = {
     state,
@@ -1461,6 +1582,7 @@ export function applyShovelTool(prevState: BoardState, coord: CellCoord): MoveRe
   const { gravityMoves, collectedCapsules } = applyGravityAndRefill(state);
   wave.gravityMoves = gravityMoves;
   wave.collectedCapsules = collectedCapsules;
+  finalizeWaveSnapshot(wave, state);
   waves.push(wave);
 
   const { spawnedSphere } = finishResolutionLoop(state, waves, areaBonusesActivatedInAction);
@@ -1476,25 +1598,19 @@ export function applyBreezeTool(prevState: BoardState): MoveResult {
     return { valid: false, reason: 'La partie est terminée.', consumedMove: false, waves: [], state: prevState };
   }
   const state = cloneBoardState(prevState);
+  const beforeShuffle = captureNormalPositions(state);
   const ok = shuffleBoard(state);
   if (!ok) {
     return { valid: false, reason: 'Impossible de mélanger ce plateau.', consumedMove: false, waves: [], state: prevState };
   }
+  const wave = createEmptyWave(state);
+  wave.shuffled = true;
+  wave.shuffleMoves = computeShuffleMoves(beforeShuffle, state);
+  finalizeWaveSnapshot(wave, state);
   return {
     valid: true,
     consumedMove: false,
-    waves: [
-      {
-        cleared: [],
-        damagedCrates: [],
-        cutRopes: [],
-        createdBonuses: [],
-        explosions: [],
-        collectedCapsules: [],
-        gravityMoves: [],
-        shuffled: true,
-      },
-    ],
+    waves: [wave],
     state,
   };
 }

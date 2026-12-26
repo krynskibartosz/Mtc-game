@@ -1,7 +1,28 @@
+import { useState } from 'react';
+import { GENERATED_IMAGES } from '../data/assetManifest';
+
 /**
- * Bespoke illustrated botanical & wildlife SVG cards for all 12 real BIODEX species.
- * Supports full color illustration (discovered) and calm sepia field-notebook silhouette (undiscovered).
+ * Cohesive naturalist botanical & wildlife plates for all 12 real BIODEX species.
+ * - Featured species (Paon-du-jour adult & caterpillar stage, Pâquerette, Coccinelle,
+ *   Rougegorge, Abeille mellifère) render full-bleed hand-painted gouache/watercolor plates.
+ * - Remaining species render richly shaded painterly multi-stop SVG botanical plates
+ *   sharing the exact same upper-left morning sunlight, sage foliage bokeh, and warm palette.
+ * - Supports full color (discovered) and calm sepia field-notebook silhouette (undiscovered).
  */
+
+function getPaintedPlateSrc(speciesId: string, observationId?: string): string | null {
+  if (speciesId === 'paon_du_jour') {
+    return observationId === 'paon_chenilles'
+      ? GENERATED_IMAGES.speciesPaonChenilles
+      : GENERATED_IMAGES.speciesPaonAdulte;
+  }
+  if (speciesId === 'paquerette') return GENERATED_IMAGES.speciesPaquerette;
+  if (speciesId === 'coccinelle') return GENERATED_IMAGES.speciesCoccinelle;
+  if (speciesId === 'rougegorge') return GENERATED_IMAGES.speciesRougegorge;
+  if (speciesId === 'abeille_mellifere') return GENERATED_IMAGES.speciesAbeille;
+  return null;
+}
+
 export function SpeciesIllustration({
   speciesId,
   observationId,
@@ -13,268 +34,413 @@ export function SpeciesIllustration({
   discovered?: boolean;
   className?: string;
 }) {
-  const filterStyle = discovered ? undefined : { filter: 'brightness(0.18) sepia(0.35) opacity(0.38)' };
+  const [imgFailed, setImgFailed] = useState(false);
   const isCaterpillarStage = speciesId === 'paon_du_jour' && observationId === 'paon_chenilles';
-  const gradId = `bg_${speciesId}_${observationId ?? 'default'}`;
+  const paintedSrc = !imgFailed ? getPaintedPlateSrc(speciesId, observationId) : null;
+  const uid = `${speciesId}_${observationId ?? 'def'}`;
+  const filterStyle = discovered ? undefined : { filter: 'brightness(0.18) sepia(0.35) opacity(0.38)' };
+
+  if (paintedSrc) {
+    return (
+      <div
+        className={`relative overflow-hidden select-none bg-[#E7DEC8] ${className}`}
+        data-species-stage={isCaterpillarStage ? 'paon_chenilles' : observationId ?? speciesId}
+        data-art-kind="painted-plate"
+      >
+        <img
+          src={paintedSrc}
+          alt=""
+          aria-hidden="true"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className={`w-full h-full object-cover scale-[1.07] transition-all duration-300 ${
+            discovered ? '' : 'grayscale sepia brightness-[0.42] contrast-110 opacity-45'
+          }`}
+        />
+        {/* Subtle warm field-journal edge vignette tying the plate seamlessly into cream parchment */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 shadow-[inset_0_0_24px_rgba(74,46,20,0.22)]"
+        />
+        {!discovered && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 bg-[#EFE4CC]/45 mix-blend-multiply"
+          />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div
       className={`relative overflow-hidden select-none ${className}`}
       data-species-stage={isCaterpillarStage ? 'paon_chenilles' : observationId ?? speciesId}
+      data-art-kind="painterly-svg"
     >
       <svg
-        viewBox="0 0 240 160"
+        viewBox="0 0 240 180"
         className="w-full h-full object-cover"
+        preserveAspectRatio="xMidYMid slice"
         aria-hidden="true"
       >
-        {/* Warm natural backdrop */}
         <defs>
-          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stopColor={discovered ? '#E8F4D8' : '#E7DEC8'} />
-            <stop offset="100%" stopColor={discovered ? '#CFE6BA' : '#D8CCB0'} />
+          {/* Shared warm sunlit garden atmosphere (upper-left sun matching painted plates) */}
+          <radialGradient id={`sun_${uid}`} cx="18%" cy="14%" r="78%">
+            <stop offset="0%" stopColor={discovered ? '#FFF9DA' : '#EFE7D4'} />
+            <stop offset="42%" stopColor={discovered ? '#E7EFBE' : '#E3D8BE'} />
+            <stop offset="100%" stopColor={discovered ? '#B9D697' : '#D2C4A5'} />
+          </radialGradient>
+          <linearGradient id={`meadow_${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#92BE67" stopOpacity="0.55" />
+            <stop offset="100%" stopColor="#588A44" stopOpacity="0.82" />
           </linearGradient>
+          <radialGradient id={`bokeh1_${uid}`} cx="50%" cy="50%" r="50%">
+            <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.65" />
+            <stop offset="100%" stopColor="#FFFBE0" stopOpacity="0" />
+          </radialGradient>
+          <linearGradient id={`leafGrad_${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#92C855" />
+            <stop offset="55%" stopColor="#52973E" />
+            <stop offset="100%" stopColor="#2B622D" />
+          </linearGradient>
+          <linearGradient id={`leafSoft_${uid}`} x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stopColor="#A9D66A" />
+            <stop offset="100%" stopColor="#3F7E34" />
+          </linearGradient>
+          <radialGradient id={`woodGrad_${uid}`} cx="30%" cy="25%" r="80%">
+            <stop offset="0%" stopColor="#AF7E49" />
+            <stop offset="65%" stopColor="#7C5128" />
+            <stop offset="100%" stopColor="#4F3116" />
+          </radialGradient>
+          <radialGradient id={`spineGrad_${uid}`} cx="32%" cy="24%" r="75%">
+            <stop offset="0%" stopColor="#8C6B4B" />
+            <stop offset="55%" stopColor="#593F28" />
+            <stop offset="100%" stopColor="#342213" />
+          </radialGradient>
+          <radialGradient id={`hazelGrad_${uid}`} cx="32%" cy="28%" r="75%">
+            <stop offset="0%" stopColor="#E9B262" />
+            <stop offset="55%" stopColor="#BC772B" />
+            <stop offset="100%" stopColor="#6E3E11" />
+          </radialGradient>
+          <radialGradient id={`cloverGrad_${uid}`} cx="35%" cy="30%" r="72%">
+            <stop offset="0%" stopColor="#F5A6CE" />
+            <stop offset="58%" stopColor="#D45A99" />
+            <stop offset="100%" stopColor="#8A2A5C" />
+          </radialGradient>
+          <radialGradient id={`titYellow_${uid}`} cx="35%" cy="28%" r="75%">
+            <stop offset="0%" stopColor="#FFF08C" />
+            <stop offset="55%" stopColor="#EBC638" />
+            <stop offset="100%" stopColor="#B88E18" />
+          </radialGradient>
+          <radialGradient id={`osmiaFur_${uid}`} cx="30%" cy="25%" r="78%">
+            <stop offset="0%" stopColor="#EB9A4C" />
+            <stop offset="55%" stopColor="#C46B24" />
+            <stop offset="100%" stopColor="#6A330F" />
+          </radialGradient>
         </defs>
-        <rect width="240" height="160" fill={`url(#${gradId})`} />
+
+        {/* Sunlit botanical sky & soft bokeh background */}
+        <rect width="240" height="180" fill={`url(#sun_${uid})`} />
         {discovered && (
-          <>
-            <circle cx="195" cy="34" r="32" fill="#FFF7D0" opacity="0.55" />
-            <ellipse cx="120" cy="146" rx="115" ry="26" fill="#7AB049" opacity="0.4" />
-          </>
+          <g>
+            {/* Soft distant foliage canopy & warm morning bokeh */}
+            <ellipse cx="205" cy="24" rx="58" ry="34" fill="#6EA052" opacity="0.28" />
+            <ellipse cx="24" cy="142" rx="68" ry="38" fill="#5D8F44" opacity="0.24" />
+            <ellipse cx="212" cy="148" rx="64" ry="36" fill="#4E813B" opacity="0.26" />
+            <circle cx="48" cy="36" r="46" fill={`url(#bokeh1_${uid})`} />
+            <circle cx="96" cy="54" r="16" fill="#FFFBE0" opacity="0.32" />
+            <circle cx="176" cy="48" r="12" fill="#FFF7CA" opacity="0.3" />
+            <circle cx="152" cy="32" r="7" fill="#FFFCE6" opacity="0.4" />
+            {/* Soft meadow ground plane */}
+            <path d="M0 144 Q64 128 132 138 T240 132 L240 180 L0 180 Z" fill={`url(#meadow_${uid})`} />
+            {/* Delicate background grass blades */}
+            <path
+              d="M18 176 Q22 146 14 126 M32 178 Q38 152 44 134 M198 178 Q192 148 202 124 M218 176 Q214 150 226 132"
+              stroke="#487B36"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              fill="none"
+              opacity="0.45"
+            />
+          </g>
         )}
 
         <g style={filterStyle}>
-          {speciesId === 'paquerette' && (
-            <g>
-              <path d="M120 148 Q116 112 120 76" stroke="#367C3E" strokeWidth="6" fill="none" strokeLinecap="round" />
-              <ellipse cx="96" cy="134" rx="22" ry="9" transform="rotate(-18 96 134)" fill="#5AA342" stroke="#24572C" strokeWidth="2.5" />
-              <ellipse cx="144" cy="132" rx="22" ry="9" transform="rotate(16 144 132)" fill="#5AA342" stroke="#24572C" strokeWidth="2.5" />
-              {Array.from({ length: 14 }).map((_, i) => {
-                const a = (i * 360) / 14;
-                return (
-                  <ellipse
-                    key={i}
-                    cx="120"
-                    cy="48"
-                    rx="7"
-                    ry="22"
-                    transform={`rotate(${a} 120 72)`}
-                    fill="#FFFDF8"
-                    stroke="#C5B59B"
-                    strokeWidth="1.6"
-                  />
-                );
-              })}
-              <circle cx="120" cy="72" r="15" fill="#F4BB42" stroke="#A66F12" strokeWidth="2.5" />
-              <circle cx="115" cy="68" r="3.5" fill="#FFE68A" />
-            </g>
-          )}
-
           {speciesId === 'trefle_pres' && (
             <g>
-              <path d="M120 148 Q122 110 120 74" stroke="#367A3E" strokeWidth="6" fill="none" strokeLinecap="round" />
-              {/* Trifoliate leaves with pale chevron */}
-              <ellipse cx="92" cy="118" rx="18" ry="12" transform="rotate(-25 92 118)" fill="#4D9440" stroke="#215229" strokeWidth="2.4" />
-              <ellipse cx="148" cy="118" rx="18" ry="12" transform="rotate(25 148 118)" fill="#4D9440" stroke="#215229" strokeWidth="2.4" />
-              <ellipse cx="120" cy="134" rx="16" ry="11" fill="#5CA648" stroke="#215229" strokeWidth="2.4" />
-              {/* Red clover flowerhead cluster */}
+              {/* Soft ground contact shadow */}
+              <ellipse cx="122" cy="160" rx="54" ry="10" fill="#2A4D22" opacity="0.24" />
+              {/* Stems */}
+              <path d="M120 166 Q116 122 120 76" stroke="#367638" strokeWidth="5.5" fill="none" strokeLinecap="round" />
+              <path d="M118 148 Q92 136 74 118" stroke="#3E823E" strokeWidth="4" fill="none" strokeLinecap="round" />
+              <path d="M120 146 Q148 134 166 114" stroke="#3E823E" strokeWidth="4" fill="none" strokeLinecap="round" />
+              {/* Secondary flower bud */}
+              <path d="M120 136 Q156 108 168 82" stroke="#3C7E3A" strokeWidth="3.8" fill="none" strokeLinecap="round" />
+              {/* Trifoliate clover leaves with iconic pale V chevron */}
               {[
-                [108, 66], [132, 66], [120, 52], [102, 54], [138, 54],
-                [112, 42], [128, 42], [120, 74],
-              ].map(([cx, cy], i) => (
-                <ellipse key={i} cx={cx} cy={cy} rx="12" ry="9" fill={i % 2 === 0 ? '#D85F9E' : '#E885BA'} stroke="#7A2854" strokeWidth="1.8" />
+                { cx: 74, cy: 118, rot: -28 },
+                { cx: 166, cy: 116, rot: 26 },
+                { cx: 120, cy: 142, rot: 2 },
+                { cx: 94, cy: 138, rot: -16 },
+                { cx: 146, cy: 138, rot: 16 },
+              ].map((leaf, i) => (
+                <g key={i} transform={`translate(${leaf.cx},${leaf.cy}) rotate(${leaf.rot})`}>
+                  <ellipse cx="0" cy="0" rx="20" ry="13" fill={`url(#leafGrad_${uid})`} stroke="#214E24" strokeWidth="2" />
+                  <path d="M-9 2 Q0 -5 9 2" stroke="#D8F0B4" strokeWidth="2.2" fill="none" strokeLinecap="round" opacity="0.82" />
+                </g>
               ))}
-            </g>
-          )}
-
-          {speciesId === 'coccinelle' && (
-            <g>
-              <path d="M40 132 Q122 86 206 118" fill="none" stroke="#45913D" strokeWidth="14" strokeLinecap="round" />
-              <ellipse cx="124" cy="86" rx="42" ry="34" fill="#DC352B" stroke="#2C1612" strokeWidth="4" />
-              <path d="M124 52v68" stroke="#2C1612" strokeWidth="3.5" />
-              <path d="M84 68c8-18 22-24 40-24s32 6 40 24" fill="#231D1A" />
-              <circle cx="108" cy="54" r="5" fill="#FFF7E4" />
-              <circle cx="140" cy="54" r="5" fill="#FFF7E4" />
-              {/* 7 spots */}
-              {[
-                [102, 78], [146, 78], [106, 102], [142, 102],
-                [124, 68], [94, 92], [154, 92],
-              ].map(([x, y], i) => (
-                <circle key={i} cx={x} cy={y} r="5.5" fill="#231D1A" />
-              ))}
-            </g>
-          )}
-
-          {speciesId === 'rougegorge' && (
-            <g>
-              <path d="M36 130 Q120 116 206 126" stroke="#7A4C24" strokeWidth="8" fill="none" strokeLinecap="round" />
-              <path d="M108 106v18M128 106v18" stroke="#4D331B" strokeWidth="3" strokeLinecap="round" />
-              {/* Tail & body */}
-              <path d="M62 84l26 6-16 14z" fill="#7D5E40" stroke="#3E2C1B" strokeWidth="2.5" />
-              <ellipse cx="118" cy="84" rx="40" ry="30" fill="#8D6E4E" stroke="#3E2C1B" strokeWidth="3" />
-              {/* Iconic orange-red breast */}
-              <path d="M116 56c24 0 42 14 42 32 0 12-10 22-26 24-12-8-18-24-16-56Z" fill="#EB6434" />
-              {/* Beak & dark eye */}
-              <path d="M156 68l16 4-15 6z" fill="#3B2A1A" />
-              <circle cx="142" cy="66" r="4.5" fill="#1C140E" />
-              <circle cx="143.5" cy="64.5" r="1.5" fill="#FFFFFF" />
+              {/* Secondary smaller clover blossom */}
+              <g transform="translate(168,78) scale(0.62)">
+                {[
+                  [-10, 6], [10, 6], [0, -8], [-12, -4], [12, -4], [0, 8],
+                ].map(([px, py], i) => (
+                  <ellipse key={i} cx={px} cy={py} rx="10" ry="7.5" fill={`url(#cloverGrad_${uid})`} stroke="#70234B" strokeWidth="1.5" />
+                ))}
+              </g>
+              {/* Main red clover globular flowerhead with layered florets */}
+              <g transform="translate(120,66)">
+                {[
+                  [-20, 12, -20], [20, 12, 20], [-24, -2, -32], [24, -2, 32],
+                  [-14, -14, -18], [14, -14, 18], [0, -20, 0], [-10, 4, -8],
+                  [10, 4, 8], [0, -6, 0], [-6, 16, -6], [6, 16, 6], [0, 8, 0],
+                ].map(([cx, cy, r], i) => (
+                  <ellipse
+                    key={i}
+                    cx={cx}
+                    cy={cy}
+                    rx="11"
+                    ry="7.5"
+                    transform={`rotate(${r} ${cx} ${cy})`}
+                    fill={`url(#cloverGrad_${uid})`}
+                    stroke="#6B2148"
+                    strokeWidth="1.4"
+                  />
+                ))}
+                {/* Sunlit floret highlights */}
+                <circle cx="-10" cy="-12" r="3" fill="#FFD9EC" opacity="0.7" />
+                <circle cx="4" cy="-16" r="2.5" fill="#FFD9EC" opacity="0.65" />
+                <circle cx="-4" cy="0" r="2.6" fill="#FFD9EC" opacity="0.55" />
+              </g>
             </g>
           )}
 
           {speciesId === 'ortie' && (
             <g>
-              <path d="M120 148V34" stroke="#2B6B36" strokeWidth="6" strokeLinecap="round" />
-              {[
-                [120, 44, 0, 0.8],
-                [84, 72, -32, 1],
-                [156, 72, 32, 1],
-                [82, 108, -26, 1.05],
-                [158, 108, 26, 1.05],
-              ].map(([x, y, rot, s], idx) => (
-                <g key={idx} transform={`translate(${x},${y}) rotate(${rot}) scale(${s})`}>
-                  <path
-                    d="M0 -24 L14 -10 L18 4 L12 18 L0 24 L-12 18 L-18 4 L-14 -10 Z"
-                    fill="#479645"
-                    stroke="#1D4D26"
-                    strokeWidth="2.8"
-                    strokeLinejoin="round"
-                  />
-                  <path d="M0 -18v36" stroke="#A6DC7A" strokeWidth="2" />
-                </g>
-              ))}
-            </g>
-          )}
-
-          {speciesId === 'paon_du_jour' && isCaterpillarStage && (
-            <g>
-              {/* Serrated host nettle leaves */}
-              <path d="M28 128 Q116 98 214 116" stroke="#265E30" strokeWidth="6" fill="none" strokeLinecap="round" />
-              <path
-                d="M44 108 L64 82 L88 86 L112 72 L138 82 L166 78 L194 102 L168 124 L132 128 L94 126 L62 122 Z"
-                fill="#4C9645"
-                stroke="#1E4D26"
-                strokeWidth="3"
-                strokeLinejoin="round"
-              />
-              <path d="M56 106 Q116 98 184 102" stroke="#9ED876" strokeWidth="2.5" fill="none" />
-              {/* Pair of iconic black spiny white-speckled Aglais io caterpillars */}
-              {[
-                { cx: 102, cy: 92, rot: -10, scale: 1 },
-                { cx: 148, cy: 102, rot: 14, scale: 0.86 },
-              ].map((cat, cIdx) => (
-                <g key={cIdx} transform={`translate(${cat.cx},${cat.cy}) rotate(${cat.rot}) scale(${cat.scale})`}>
-                  {[-28, -17, -6, 5, 16, 26].map((sx, sIdx) => (
-                    <g key={sIdx}>
-                      {/* Branched dorsal spines */}
-                      <path
-                        d={`M${sx} -7 L${sx - 3} -16 M${sx} -7 L${sx + 3} -15`}
-                        stroke="#1D1B1A"
-                        strokeWidth="2"
-                        strokeLinecap="round"
-                      />
-                      {/* Velvety black body segment */}
-                      <ellipse cx={sx} cy={0} rx="7.5" ry="7" fill="#232022" stroke="#121012" strokeWidth="1.8" />
-                      {/* Fine white speckles characteristic of Paon-du-jour larvae */}
-                      <circle cx={sx - 2} cy={-2} r="1.15" fill="#FFFDF5" />
-                      <circle cx={sx + 2.2} cy={1.5} r="1.05" fill="#FFFDF5" />
+              <ellipse cx="120" cy="164" rx="52" ry="9" fill="#23471E" opacity="0.26" />
+              {/* Main upright quadrangular nettle stem + side shoots */}
+              <path d="M120 168 Q118 102 120 26" stroke="#2D6931" strokeWidth="6" strokeLinecap="round" fill="none" />
+              <path d="M120 132 Q94 118 76 116 M120 132 Q146 118 164 116" stroke="#367738" strokeWidth="3.5" fill="none" />
+              {/* Hanging green flower catkins */}
+              {[84, 114].map((y, idx) => (
+                <g key={idx} opacity="0.88">
+                  <path d={`M118 ${y} Q98 ${y + 8} 88 ${y + 18}`} stroke="#6FA84B" strokeWidth="2.2" fill="none" />
+                  <path d={`M122 ${y} Q142 ${y + 8} 152 ${y + 18}`} stroke="#6FA84B" strokeWidth="2.2" fill="none" />
+                  {[0, 1, 2].map((d) => (
+                    <g key={d}>
+                      <circle cx={108 - d * 7} cy={y + 6 + d * 4} r="2.6" fill="#9FD068" />
+                      <circle cx={132 + d * 7} cy={y + 6 + d * 4} r="2.6" fill="#9FD068" />
                     </g>
                   ))}
-                  {/* Shiny black head capsule */}
-                  <circle cx="34" cy="1" r="6.5" fill="#18161A" stroke="#0C0A0D" strokeWidth="1.6" />
-                  <circle cx="36" cy="-1" r="1.4" fill="#FFFFFF" opacity="0.7" />
                 </g>
               ))}
-            </g>
-          )}
-
-          {speciesId === 'paon_du_jour' && !isCaterpillarStage && (
-            <g>
-              {/* Forewings & hindwings */}
-              <path d="M120 78 C78 24 32 34 40 78 C46 106 86 104 120 88 Z" fill="#C93326" stroke="#331610" strokeWidth="3.5" />
-              <path d="M120 78 C162 24 208 34 200 78 C194 106 154 104 120 88 Z" fill="#C93326" stroke="#331610" strokeWidth="3.5" />
-              <path d="M120 88 C86 92 54 114 70 134 C86 146 112 126 120 102 Z" fill="#9E251E" stroke="#331610" strokeWidth="3.2" />
-              <path d="M120 88 C154 92 186 114 170 134 C154 146 128 126 120 102 Z" fill="#9E251E" stroke="#331610" strokeWidth="3.2" />
-              {/* Iconic Peacock eyespots */}
-              {[[72, 62], [168, 62]].map(([cx, cy], i) => (
-                <g key={i}>
-                  <circle cx={cx} cy={cy} r="16" fill="#F4BB42" stroke="#2A1710" strokeWidth="2.5" />
-                  <circle cx={cx} cy={cy} r="10" fill="#3B66B8" />
-                  <circle cx={cx} cy={cy} r="5" fill="#1F1A24" />
-                  <circle cx={cx - 3} cy={cy - 3} r="2.2" fill="#FFFFFF" />
+              {/* Serrated opposite stinging nettle leaves with rich venation */}
+              {[
+                { x: 120, y: 40, rot: 0, s: 0.72 },
+                { x: 80, y: 74, rot: -46, s: 0.96 },
+                { x: 160, y: 74, rot: 46, s: 0.96 },
+                { x: 74, y: 118, rot: -38, s: 1.08 },
+                { x: 166, y: 118, rot: 38, s: 1.08 },
+              ].map((l, idx) => (
+                <g key={idx} transform={`translate(${l.x},${l.y}) rotate(${l.rot}) scale(${l.s})`}>
+                  <path
+                    d="M0 -30 L8 -18 L14 -20 L14 -8 L20 -6 L16 6 L20 12 L10 18 L12 24 L0 28 L-12 24 L-10 18 L-20 12 L-16 6 L-20 -6 L-14 -8 L-14 -20 L-8 -18 Z"
+                    fill={`url(#leafGrad_${uid})`}
+                    stroke="#1D4B23"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  {/* Central & lateral light veins */}
+                  <path
+                    d="M0 -24 V24 M0 -10 L10 -2 M0 -10 L-10 -2 M0 4 L12 10 M0 4 L-12 10"
+                    stroke="#C5EA8F"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    opacity="0.82"
+                  />
                 </g>
               ))}
-              {[[88, 118], [152, 118]].map(([cx, cy], i) => (
-                <g key={i}>
-                  <circle cx={cx} cy={cy} r="9" fill="#5CAEB4" stroke="#2A1710" strokeWidth="2" />
-                  <circle cx={cx} cy={cy} r="4.5" fill="#1E202C" />
-                </g>
-              ))}
-              {/* Body & antennae */}
-              <ellipse cx="120" cy="88" rx="6" ry="26" fill="#2C201B" />
-              <path d="M118 64 Q108 42 98 38M122 64 Q132 42 142 38" stroke="#2C201B" strokeWidth="2.5" fill="none" />
             </g>
           )}
 
           {speciesId === 'herisson' && (
             <g>
-              {/* Spiny back */}
-              <ellipse cx="106" cy="96" rx="54" ry="38" fill="#5C422A" stroke="#2F1E10" strokeWidth="3.5" />
-              {/* Spines texture */}
-              {[76, 94, 112, 130].map((x, i) => (
-                <path key={i} d={`M${x} 66 L${x - 8} 82 M${x + 6} 76 L${x - 2} 94`} stroke="#9E7C58" strokeWidth="3" strokeLinecap="round" />
+              {/* Autumn leaves bed & twilight ground shadow */}
+              <ellipse cx="122" cy="148" rx="72" ry="15" fill="#2A441F" opacity="0.3" />
+              {[
+                [56, 146, -18, '#C87932'], [84, 154, 12, '#A55B24'],
+                [162, 152, -12, '#D4913B'], [188, 144, 24, '#B56B2A'],
+              ].map(([x, y, r, fill], i) => (
+                <ellipse
+                  key={i}
+                  cx={Number(x)}
+                  cy={Number(y)}
+                  rx="16"
+                  ry="7"
+                  transform={`rotate(${r} ${x} ${y})`}
+                  fill={String(fill)}
+                  stroke="#5E3314"
+                  strokeWidth="1.5"
+                />
               ))}
-              {/* Warm snout & belly */}
-              <path d="M138 78 C164 78 186 92 192 104 C180 116 156 124 128 124 Z" fill="#DFBE99" stroke="#4D351F" strokeWidth="3" />
-              <circle cx="192" cy="103" r="6" fill="#2A1C14" />
-              <circle cx="164" cy="96" r="4" fill="#1F150F" />
-              <ellipse cx="144" cy="78" rx="7" ry="10" fill="#B68B62" stroke="#4D351F" strokeWidth="2.5" />
               {/* Paws */}
-              <ellipse cx="90" cy="134" rx="10" ry="6" fill="#8C6746" stroke="#3D2918" strokeWidth="2.5" />
-              <ellipse cx="140" cy="134" rx="10" ry="6" fill="#8C6746" stroke="#3D2918" strokeWidth="2.5" />
+              <ellipse cx="86" cy="140" rx="11" ry="6.5" fill="#8C6645" stroke="#3D2816" strokeWidth="2.2" />
+              <ellipse cx="136" cy="141" rx="11" ry="6.5" fill="#8C6645" stroke="#3D2816" strokeWidth="2.2" />
+              {/* Spiny back coat */}
+              <ellipse cx="104" cy="100" rx="58" ry="42" fill={`url(#spineGrad_${uid})`} stroke="#2B1A0E" strokeWidth="3" />
+              {/* Layered natural banded hedgehog spines */}
+              {[
+                [66, 84], [78, 72], [94, 66], [112, 65], [128, 70],
+                [60, 102], [74, 92], [90, 86], [108, 84], [124, 88],
+                [72, 114], [90, 108], [108, 104], [122, 108],
+              ].map(([x, y], i) => (
+                <g key={i}>
+                  <path d={`M${x} ${y} L${x - 11} ${y + 12}`} stroke="#C7A982" strokeWidth="2.8" strokeLinecap="round" />
+                  <path d={`M${x - 4} ${y + 4} L${x - 9} ${y + 10}`} stroke="#3C2716" strokeWidth="2" strokeLinecap="round" />
+                </g>
+              ))}
+              {/* Warm furry face & snout */}
+              <path
+                d="M132 76 C164 76 190 92 198 108 C184 124 154 134 124 132 C118 114 122 92 132 76 Z"
+                fill="#E3C49E"
+                stroke="#4D341E"
+                strokeWidth="2.6"
+              />
+              <path d="M138 116 C158 116 176 112 190 108" stroke="#C59C72" strokeWidth="2" fill="none" opacity="0.7" />
+              {/* Round ear */}
+              <ellipse cx="142" cy="79" rx="8" ry="11" transform="rotate(-14 142 79)" fill="#BA8E64" stroke="#4D341E" strokeWidth="2.2" />
+              <ellipse cx="143" cy="80" rx="4" ry="6" transform="rotate(-14 143 80)" fill="#E2BFA0" />
+              {/* Expressive dark eye & wet black nose */}
+              <circle cx="164" cy="98" r="5" fill="#1C130D" />
+              <circle cx="162.5" cy="96.5" r="1.7" fill="#FFFFFF" />
+              <ellipse cx="198" cy="107" rx="6.5" ry="5.5" fill="#231812" />
+              <circle cx="196.5" cy="105" r="1.6" fill="#FFFFFF" opacity="0.6" />
             </g>
           )}
 
           {speciesId === 'osmie' && (
             <g>
-              {/* Hollow reed stem nest behind */}
-              <rect x="34" y="96" width="84" height="24" rx="10" fill="#E3C37D" stroke="#7A5622" strokeWidth="3" />
-              <ellipse cx="114" cy="108" rx="7" ry="11" fill="#4C3216" />
-              {/* Red mason bee */}
-              <ellipse cx="136" cy="60" rx="22" ry="11" transform="rotate(-24 136 60)" fill="rgba(255,255,255,0.85)" stroke="#5C7A82" strokeWidth="2" />
-              <ellipse cx="154" cy="62" rx="20" ry="10" transform="rotate(18 154 62)" fill="rgba(255,255,255,0.85)" stroke="#5C7A82" strokeWidth="2" />
-              <ellipse cx="148" cy="84" rx="26" ry="18" fill="#C9732E" stroke="#4B280D" strokeWidth="3" />
-              <circle cx="122" cy="82" r="13" fill="#4A2F1C" stroke="#24150B" strokeWidth="2.5" />
-              <circle cx="117" cy="79" r="3" fill="#FFF7E4" />
+              {/* Bundle of sunlit hollow bamboo/reed nesting stems */}
+              <ellipse cx="82" cy="154" rx="56" ry="11" fill="#2A4D22" opacity="0.25" />
+              <rect x="20" y="92" width="96" height="22" rx="10" fill="#D5AE62" stroke="#6E4A1B" strokeWidth="2.4" />
+              <ellipse cx="112" cy="103" rx="6.5" ry="10" fill="#462C12" />
+              <rect x="14" y="114" width="108" height="26" rx="12" fill="#E6C57D" stroke="#6E4A1B" strokeWidth="2.6" />
+              <path d="M22 121 H102" stroke="#FFF1C2" strokeWidth="2.2" opacity="0.65" />
+              <ellipse cx="118" cy="127" rx="8" ry="12" fill="#3C240E" />
+              <ellipse cx="118" cy="127" rx="4.5" ry="7" fill="#221307" />
+              {/* Tiny golden pollen grains at entrance */}
+              <circle cx="114" cy="136" r="2.2" fill="#F4C438" />
+              <circle cx="120" cy="138" r="1.8" fill="#F4C438" />
+              {/* Red mason bee (Osmia bicornis) hovering toward stem */}
+              <g transform="translate(154,84) rotate(-8)">
+                {/* Translucent veined wings */}
+                <ellipse cx="-6" cy="-26" rx="26" ry="11" transform="rotate(-26 -6 -26)" fill="#FFFFFF" fillOpacity="0.72" stroke="#6E8A8E" strokeWidth="1.8" />
+                <path d="M-24 -22 Q-8 -28 12 -24" stroke="#7A9498" strokeWidth="1.2" fill="none" opacity="0.7" />
+                <ellipse cx="12" cy="-22" rx="22" ry="9" transform="rotate(18 12 -22)" fill="#FFFFFF" fillOpacity="0.7" stroke="#6E8A8E" strokeWidth="1.6" />
+                {/* Legs & golden pollen scopa under belly */}
+                <path d="M-12 12 L-18 26 M2 14 L0 28 M14 12 L20 24" stroke="#3C2210" strokeWidth="2.5" strokeLinecap="round" />
+                <ellipse cx="6" cy="14" rx="16" ry="7" fill="#F2BE36" opacity="0.92" />
+                {/* Fuzzy foxy-red thorax & abdomen */}
+                <ellipse cx="6" cy="0" rx="28" ry="19" fill={`url(#osmiaFur_${uid})`} stroke="#45220A" strokeWidth="2.6" />
+                <path d="M-4 -14 Q0 0 -4 14 M10 -15 Q14 0 10 15" stroke="#8A4214" strokeWidth="2" fill="none" opacity="0.55" />
+                {/* Head & antennae */}
+                <circle cx="-22" cy="-1" r="13.5" fill="#462B19" stroke="#22130A" strokeWidth="2.4" />
+                <ellipse cx="-26" cy="-2" rx="5.5" ry="8" fill="#1C1410" />
+                <circle cx="-27" cy="-5" r="1.8" fill="#FFF7E4" />
+                <path d="M-32 -8 Q-42 -16 -46 -10 M-32 -2 Q-42 -4 -44 4" stroke="#24150B" strokeWidth="2" fill="none" strokeLinecap="round" />
+              </g>
             </g>
           )}
 
           {speciesId === 'mesange' && (
             <g>
-              <path d="M44 130 Q120 120 198 128" stroke="#7A4C24" strokeWidth="8" fill="none" strokeLinecap="round" />
-              {/* Yellow breast & olive-blue back */}
-              <ellipse cx="116" cy="86" rx="40" ry="29" fill="#F2CF43" stroke="#382B16" strokeWidth="3" />
-              <path d="M76 80 C88 54 128 52 146 72 C126 84 96 90 76 80 Z" fill="#648F4C" stroke="#2D4A24" strokeWidth="2.5" />
-              {/* Black cap + white cheek */}
-              <circle cx="144" cy="64" r="18" fill="#1F2429" />
-              <ellipse cx="148" cy="68" rx="10" ry="7" fill="#FFFFFF" />
-              {/* Black tie stripe */}
-              <path d="M138 78 L128 112" stroke="#1F2429" strokeWidth="7" strokeLinecap="round" />
-              <path d="M161 64l14 4-13 5z" fill="#3B3A38" />
-              <circle cx="149" cy="60" r="2.8" fill="#FFFFFF" />
+              {/* Mossy oak branch with budding leaves */}
+              <path d="M18 148 Q116 126 226 142" stroke={`url(#woodGrad_${uid})`} strokeWidth="12" fill="none" strokeLinecap="round" />
+              <path d="M36 144 Q74 134 106 134" stroke="#85B34A" strokeWidth="4" fill="none" strokeLinecap="round" opacity="0.85" />
+              <ellipse cx="44" cy="126" rx="14" ry="7" transform="rotate(-30 44 126)" fill={`url(#leafSoft_${uid})`} stroke="#245427" strokeWidth="1.6" />
+              <ellipse cx="198" cy="126" rx="15" ry="7" transform="rotate(22 198 126)" fill={`url(#leafSoft_${uid})`} stroke="#245427" strokeWidth="1.6" />
+              {/* Delicate feet gripping branch */}
+              <path d="M110 118 L106 135 M128 118 L130 134" stroke="#4D5459" strokeWidth="3" strokeLinecap="round" />
+              {/* Tail feathers */}
+              <path d="M52 104 L88 94 L82 114 L46 116 Z" fill="#51687A" stroke="#25323D" strokeWidth="2.2" />
+              {/* Plump lemon-yellow breast */}
+              <ellipse cx="118" cy="92" rx="42" ry="32" fill={`url(#titYellow_${uid})`} stroke="#382B16" strokeWidth="2.6" />
+              {/* Olive-green mantle & blue-grey folded wing with white wingbar */}
+              <path
+                d="M78 86 C90 56 132 54 148 76 C128 92 98 98 78 86 Z"
+                fill="#6C964B"
+                stroke="#2C4A22"
+                strokeWidth="2.4"
+              />
+              <path d="M84 90 C102 82 122 80 136 86 C120 100 98 102 84 90 Z" fill="#5B758A" stroke="#2A3A47" strokeWidth="2" />
+              <path d="M96 86 L124 83" stroke="#FFFFFF" strokeWidth="2.6" strokeLinecap="round" opacity="0.9" />
+              {/* Signature black breast tie stripe */}
+              <path d="M142 84 Q134 104 124 122" stroke="#1E2329" strokeWidth="7.5" strokeLinecap="round" fill="none" />
+              {/* Glossy black cap + crisp white cheek */}
+              <circle cx="148" cy="64" r="20" fill="#1E2329" />
+              <ellipse cx="151" cy="70" rx="11.5" ry="8" fill="#FFFFFF" />
+              <path d="M132 72 Q144 82 162 77" stroke="#1E2329" strokeWidth="4" fill="none" />
+              {/* Dark eye & crisp beak */}
+              <circle cx="153" cy="61" r="3.4" fill="#0B0E12" />
+              <circle cx="154" cy="60" r="1.2" fill="#FFFFFF" />
+              <path d="M167 64 L183 68 L166 74 Z" fill="#323538" stroke="#181A1C" strokeWidth="1.5" />
             </g>
           )}
 
           {speciesId === 'noisetier' && (
             <g>
-              <path d="M40 50 Q122 68 202 44" stroke="#6B421F" strokeWidth="7" fill="none" strokeLinecap="round" />
-              {/* Round serrated hazel leaves */}
-              <circle cx="86" cy="78" r="32" fill="#5EA642" stroke="#225229" strokeWidth="3" />
-              <circle cx="156" cy="76" r="30" fill="#4C943B" stroke="#225229" strokeWidth="3" />
-              {/* Pair of hazelnuts in leafy husks */}
-              {[[106, 108], [138, 102]].map(([x, y], i) => (
-                <g key={i}>
-                  <path d={`M${x - 16} ${y - 6} Q${x} ${y - 22} ${x + 16} ${y - 6} L${x + 12} ${y + 10} L${x - 12} ${y + 10} Z`} fill="#87BA48" stroke="#2B5B2E" strokeWidth="2.5" />
-                  <ellipse cx={x} cy={y + 8} rx="14" ry="16" fill="#C48335" stroke="#5A3410" strokeWidth="3" />
-                  <ellipse cx={x - 4} cy={y + 4} rx="3" ry="6" fill="#F2C87B" opacity="0.7" />
+              {/* Woody hazel bough */}
+              <path d="M18 56 Q118 76 224 44" stroke={`url(#woodGrad_${uid})`} strokeWidth="9" fill="none" strokeLinecap="round" />
+              {/* Rounded doubly-serrated hazel leaves with veins */}
+              {[
+                { cx: 78, cy: 84, r: 34, rot: -16 },
+                { cx: 162, cy: 78, r: 32, rot: 18 },
+                { cx: 120, cy: 62, r: 24, rot: 4 },
+              ].map((leaf, i) => (
+                <g key={i} transform={`translate(${leaf.cx},${leaf.cy}) rotate(${leaf.rot})`}>
+                  <path
+                    d={`M0 ${-leaf.r} C${leaf.r * 0.85} ${-leaf.r * 0.75} ${leaf.r * 1.05} ${leaf.r * 0.25} 0 ${leaf.r} C${-leaf.r * 1.05} ${leaf.r * 0.25} ${-leaf.r * 0.85} ${-leaf.r * 0.75} 0 ${-leaf.r} Z`}
+                    fill={`url(#leafGrad_${uid})`}
+                    stroke="#1E4D24"
+                    strokeWidth="2.4"
+                  />
+                  <path
+                    d={`M0 ${-leaf.r + 6} V${leaf.r - 6} M0 -8 L${leaf.r * 0.45} 2 M0 -8 L${-leaf.r * 0.45} 2 M0 8 L${leaf.r * 0.35} 16 M0 8 L${-leaf.r * 0.35} 16`}
+                    stroke="#C5EA8F"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    opacity="0.78"
+                  />
+                </g>
+              ))}
+              {/* Cluster of two sunlit hazelnuts nestled in fringed green husks */}
+              {[
+                { x: 102, y: 124, rot: -10 },
+                { x: 140, y: 118, rot: 12 },
+              ].map((nut, i) => (
+                <g key={i} transform={`translate(${nut.x},${nut.y}) rotate(${nut.rot})`}>
+                  {/* Fringed leafy involucre husk */}
+                  <path
+                    d="M-20 -16 L-12 -26 L-4 -18 L2 -28 L10 -18 L18 -24 L20 -10 L14 8 L-14 8 Z"
+                    fill="#87BA48"
+                    stroke="#2B5B2E"
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                  />
+                  {/* Glossy golden-brown hazelnut */}
+                  <ellipse cx="0" cy="10" rx="16" ry="18.5" fill={`url(#hazelGrad_${uid})`} stroke="#512E0D" strokeWidth="2.5" />
+                  <ellipse cx="0" cy="24" rx="9" ry="4" fill="#E8CFA2" opacity="0.75" />
+                  <ellipse cx="-5" cy="4" rx="3.8" ry="7.5" transform="rotate(-14 -5 4)" fill="#FFF2C6" opacity="0.6" />
                 </g>
               ))}
             </g>
@@ -282,46 +448,85 @@ export function SpeciesIllustration({
 
           {speciesId === 'bourdon' && (
             <g>
-              {/* Purple wildflower below */}
-              <circle cx="120" cy="126" r="24" fill="#A56CE0" stroke="#4D267A" strokeWidth="3" />
-              {/* Plump buff-tailed bumblebee */}
-              <ellipse cx="106" cy="54" rx="22" ry="11" transform="rotate(-20 106 54)" fill="rgba(255,255,255,0.85)" stroke="#5A727A" strokeWidth="2" />
-              <ellipse cx="136" cy="54" rx="22" ry="11" transform="rotate(20 136 54)" fill="rgba(255,255,255,0.85)" stroke="#5A727A" strokeWidth="2" />
-              <ellipse cx="122" cy="82" rx="40" ry="26" fill="#23201C" stroke="#110E0C" strokeWidth="3.5" />
-              <rect x="96" y="57" width="16" height="50" rx="6" fill="#F4BB42" />
-              <rect x="128" y="60" width="14" height="44" rx="5" fill="#F4BB42" />
-              {/* Characteristic white/buff tail tip */}
-              <path d="M148 64 C162 70 162 94 148 100 Z" fill="#FFF7E4" />
-              <circle cx="88" cy="78" r="3" fill="#FFF7E4" />
+              {/* Blooming purple garden thistle / clover beneath bumblebee */}
+              <path d="M120 176 Q116 146 122 126" stroke="#367A39" strokeWidth="5.5" fill="none" strokeLinecap="round" />
+              <g transform="translate(122,126)">
+                {[
+                  [-20, 8], [20, 8], [-16, -6], [16, -6], [0, -12], [-8, 6], [8, 6], [0, 14],
+                ].map(([cx, cy], i) => (
+                  <circle key={i} cx={cx} cy={cy} r="13" fill={i % 2 === 0 ? '#A56CE0' : '#BE8BF0'} stroke="#4D267A" strokeWidth="1.6" />
+                ))}
+                <circle cx="0" cy="2" r="9" fill="#E2C0FF" opacity="0.65" />
+              </g>
+              {/* Plump furry buff-tailed bumblebee (Bombus terrestris) */}
+              <g transform="translate(124,78) rotate(-6)">
+                {/* Veined translucent wings */}
+                <ellipse cx="-14" cy="-26" rx="26" ry="12" transform="rotate(-24 -14 -26)" fill="#FFFFFF" fillOpacity="0.75" stroke="#5A727A" strokeWidth="1.8" />
+                <ellipse cx="14" cy="-26" rx="24" ry="11" transform="rotate(20 14 -26)" fill="#FFFFFF" fillOpacity="0.72" stroke="#5A727A" strokeWidth="1.8" />
+                {/* Legs & golden pollen basket */}
+                <path d="M-20 16 L-26 30 M0 20 L-2 34 M18 16 L24 30" stroke="#1E1A16" strokeWidth="3" strokeLinecap="round" />
+                <ellipse cx="6" cy="24" rx="6" ry="4.5" fill="#F2BA32" stroke="#8C5D0E" strokeWidth="1.2" />
+                {/* Velvety rounded body with crisp ochre bands & buff-white tail */}
+                <ellipse cx="2" cy="2" rx="44" ry="28" fill="#231F1B" stroke="#110E0C" strokeWidth="3" />
+                <path d="M-24 -22 Q-12 -26 -4 -24 L-4 28 Q-14 28 -24 24 Z" fill="#F2B834" />
+                <path d="M8 -25 Q18 -24 24 -20 L24 24 Q16 28 8 28 Z" fill="#EBA926" />
+                <path d="M30 -16 C48 -8 48 12 30 20 Z" fill="#FBF2DA" />
+                {/* Head & eye */}
+                <circle cx="-38" cy="2" r="14" fill="#1F1B18" stroke="#100D0B" strokeWidth="2.2" />
+                <circle cx="-42" cy="-2" r="3" fill="#FFF7E4" />
+                <path d="M-48 -6 Q-58 -14 -60 -6 M-48 2 Q-58 4 -58 10" stroke="#1B1714" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+              </g>
+            </g>
+          )}
+
+          {/* Fallback SVGs for the 6 painted species (only shown if an image fails to load) */}
+          {speciesId === 'paquerette' && (
+            <g>
+              <path d="M120 164 Q116 122 120 82" stroke="#367C3E" strokeWidth="6" fill="none" strokeLinecap="round" />
+              {Array.from({ length: 14 }).map((_, i) => (
+                <ellipse key={i} cx="120" cy="54" rx="7" ry="22" transform={`rotate(${(i * 360) / 14} 120 78)`} fill="#FFFDF8" stroke="#C5B59B" strokeWidth="1.6" />
+              ))}
+              <circle cx="120" cy="78" r="15" fill="#F4BB42" stroke="#A66F12" strokeWidth="2.5" />
+            </g>
+          )}
+
+          {speciesId === 'coccinelle' && (
+            <g>
+              <ellipse cx="124" cy="96" rx="42" ry="34" fill="#DC352B" stroke="#2C1612" strokeWidth="4" />
+              <path d="M124 62v68" stroke="#2C1612" strokeWidth="3.5" />
+              <circle cx="102" cy="88" r="5.5" fill="#231D1A" />
+              <circle cx="146" cy="88" r="5.5" fill="#231D1A" />
+              <circle cx="124" cy="78" r="5.5" fill="#231D1A" />
+            </g>
+          )}
+
+          {speciesId === 'rougegorge' && (
+            <g>
+              <ellipse cx="118" cy="94" rx="40" ry="30" fill="#8D6E4E" stroke="#3E2C1B" strokeWidth="3" />
+              <path d="M116 66c24 0 42 14 42 32 0 12-10 22-26 24-12-8-18-24-16-56Z" fill="#EB6434" />
+            </g>
+          )}
+
+          {speciesId === 'paon_du_jour' && (
+            <g>
+              <path d="M120 88 C78 34 32 44 40 88 C46 116 86 114 120 98 Z" fill="#C93326" stroke="#331610" strokeWidth="3.5" />
+              <path d="M120 88 C162 34 208 44 200 88 C194 116 154 114 120 98 Z" fill="#C93326" stroke="#331610" strokeWidth="3.5" />
             </g>
           )}
 
           {speciesId === 'abeille_mellifere' && (
             <g>
-              {/* Golden honeycomb hexagons in background */}
-              {[[64, 52], [96, 52], [80, 80], [168, 108], [198, 108]].map(([x, y], i) => (
-                <polygon
-                  key={i}
-                  points={`${x},${y - 14} ${x + 12},${y - 7} ${x + 12},${y + 7} ${x},${y + 14} ${x - 12},${y + 7} ${x - 12},${y - 7}`}
-                  fill="#F7C957"
-                  stroke="#B67618"
-                  strokeWidth="2"
-                  opacity="0.65"
-                />
-              ))}
-              {/* Honeybee */}
-              <ellipse cx="110" cy="56" rx="24" ry="10" transform="rotate(-24 110 56)" fill="rgba(255,255,255,0.88)" stroke="#5C7A82" strokeWidth="2" />
-              <ellipse cx="136" cy="58" rx="22" ry="9" transform="rotate(22 136 58)" fill="rgba(255,255,255,0.88)" stroke="#5C7A82" strokeWidth="2" />
-              <ellipse cx="128" cy="84" rx="34" ry="20" fill="#F4BB42" stroke="#4A2B0A" strokeWidth="3.2" />
-              <rect x="116" y="65" width="7" height="38" fill="#3B230B" />
-              <rect x="132" y="65" width="7" height="38" fill="#3B230B" />
-              <rect x="147" y="70" width="6" height="28" fill="#3B230B" />
-              <circle cx="94" cy="84" r="14" fill="#3B230B" />
-              <circle cx="89" cy="80" r="3" fill="#FFF7E4" />
+              <ellipse cx="128" cy="94" rx="34" ry="20" fill="#F4BB42" stroke="#4A2B0A" strokeWidth="3.2" />
+              <rect x="116" y="75" width="7" height="38" fill="#3B230B" />
+              <rect x="132" y="75" width="7" height="38" fill="#3B230B" />
             </g>
           )}
         </g>
       </svg>
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 shadow-[inset_0_0_20px_rgba(74,46,20,0.18)]"
+      />
     </div>
   );
 }

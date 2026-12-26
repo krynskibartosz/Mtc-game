@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  areAllLevelsCompleted,
   buyExtraMovesTransaction,
   claimLevelVictory,
   completeHoneyHarvest,
@@ -9,6 +10,7 @@ import {
   finalizeFailedOrAbandonedAttempt,
   getDiscoveredSpeciesCount,
   getPendingWorldObservations,
+  getPostVictoryRecommendation,
   getWorldSpeciesPresence,
   isChapterOneComplete,
   LIFE_REGEN_MS,
@@ -286,4 +288,112 @@ test('living garden keeps discovered species visible without pending pins and se
   assert.equal(paonEntries[0].isPendingObservation, true);
   assert.equal(paonEntries[0].motionStyle, 'flutter');
 });
+
+test('buyExtraMovesTransaction rejects at 99 coins and succeeds at exactly 100 coins', () => {
+  const board = createBoardFromLevel(getLevelById(2));
+  board.hadValidMove = true;
+  board.movesLeft = 0;
+  board.status = 'out_of_moves';
+
+  let prog99 = createInitialProgress(1000);
+  prog99.coins = 99;
+  prog99 = startLevelAttempt(prog99, 2, board, 1000).progress;
+  const fail99 = buyExtraMovesTransaction(prog99);
+  assert.equal(fail99.ok, false);
+  assert.equal(fail99.progress.coins, 99);
+  assert.equal(fail99.progress.activeAttempt!.board.movesLeft, 0);
+
+  let prog100 = createInitialProgress(1000);
+  prog100.coins = 100;
+  prog100 = startLevelAttempt(prog100, 2, board, 1000).progress;
+  const ok100 = buyExtraMovesTransaction(prog100);
+  assert.equal(ok100.ok, true);
+  assert.equal(ok100.progress.coins, 0);
+  assert.equal(ok100.progress.activeAttempt!.board.movesLeft, 5);
+  assert.equal(ok100.progress.activeAttempt!.board.extraMovesUsed, true);
+});
+
+test('getPostVictoryRecommendation routes target task, harvest, chapter complete, and never promises level 21', () => {
+  // 1) Target task J01 affordable with 1 star
+  let prog = createInitialProgress(1000);
+  prog.stars = 1;
+  prog.completedLevels[1] = { bestScore: 1200, completedAt: 1000 };
+  const recTargetOk = getPostVictoryRecommendation(prog, 1, 'J01');
+  assert.equal(recTargetOk.kind, 'target_task');
+  assert.equal(recTargetOk.targetTask?.id, 'J01');
+  assert.equal(recTargetOk.nextLevelId, 2);
+
+  // 2) Target task costing >=2 stars while player only has 1 star -> routes to next level with progress note
+  const twoStarTask = TASKS.find((t) => t.starCost >= 2)!;
+  assert.ok(twoStarTask);
+  let prog2 = createInitialProgress(1000);
+  prog2.stars = 20;
+  for (const t of TASKS) {
+    if (t.id === twoStarTask.id) break;
+    prog2 = completeTaskTransaction(prog2, t.id, undefined, 1500).progress;
+  }
+  prog2.stars = 1;
+  prog2.completedLevels[1] = { bestScore: 1000, completedAt: 1000 };
+  const recNeedMore = getPostVictoryRecommendation(prog2, 1, twoStarTask.id);
+  assert.equal(recNeedMore.kind, 'next_level');
+  assert.equal(recNeedMore.nextLevelId, 2);
+  assert.ok(recNeedMore.subtitleNote?.includes(`1/${twoStarTask.starCost}`));
+
+  // 3) All 20 levels completed + all 15 tasks done, no harvest jar yet -> routes to harvest, never level 21
+  let progAll = createInitialProgress(1000);
+  for (const lv of LEVELS) {
+    const b = createBoardFromLevel(lv);
+    b.status = 'won';
+    progAll = startLevelAttempt(progAll, lv.id, b, 1000 + lv.id).progress;
+    progAll = claimLevelVictory(progAll, 2000 + lv.id).progress;
+  }
+  assert.equal(areAllLevelsCompleted(progAll), true);
+  for (const t of TASKS) {
+    progAll = completeTaskTransaction(progAll, t.id, undefined, 3000).progress;
+  }
+  const recHarvest = getPostVictoryRecommendation(progAll, 20, null);
+  assert.equal(recHarvest.kind, 'harvest');
+  assert.equal(recHarvest.nextLevelId, null);
+
+  // 4) After harvest -> chapter complete -> garden + level_select, never level 21
+  const harvested = completeHoneyHarvest(progAll, 'first_harvest', 'premier_rucher', 'Miel du premier rucher', 4000).progress;
+  const recDone = getPostVictoryRecommendation(harvested, 20, null);
+  assert.equal(recDone.kind, 'garden');
+  assert.equal(recDone.secondaryAction, 'level_select');
+  assert.equal(recDone.nextLevelId, null);
+});
+
+test('voluntary task spend applies chosen variant atomically once and never auto-records species', () => {
+  let prog = createInitialProgress(1000);
+  prog.stars = 3;
+
+  // Complete J01 first (1 star)
+  const tx1 = completeTaskTransaction(prog, 'J01', undefined, 1200);
+  assert.equal(tx1.ok, true);
+  assert.equal(tx1.progress.stars, 2);
+  // Species observation is strictly optional — J01 alone must NOT record Pâquerette
+  assert.equal(getDiscoveredSpeciesCount(tx1.progress), 0);
+  assert.equal(tx1.progress.discoveredSpecies['paquerette'], undefined);
+
+  // Re-submitting J01 (double-click) is rejected with zero extra star debit
+  const tx1Dup = completeTaskTransaction(tx1.progress, 'J01', undefined, 1300);
+  assert.equal(tx1Dup.ok, false);
+  assert.equal(tx1Dup.progress.stars, 2);
+
+  // Complete J02 (allée centrale) with an explicit chosen appearance variant in one atomic transaction
+  const tx2 = completeTaskTransaction(tx1.progress, 'J02', 'allee_bois', 1400);
+  assert.equal(tx2.ok, true);
+  assert.equal(tx2.progress.stars, 1);
+  assert.equal(tx2.progress.slotVariants['slot_allee'], 'allee_bois');
+
+  // Re-observing Pâquerette twice records once and keeps count at 1
+  const obs1 = recordSpeciesObservation(tx2.progress, 'paquerette', 'paquerette_capitule', 1500);
+  assert.equal(obs1.isNewSpecies, true);
+  assert.equal(getDiscoveredSpeciesCount(obs1.progress), 1);
+  const obs2 = recordSpeciesObservation(obs1.progress, 'paquerette', 'paquerette_capitule', 1600);
+  assert.equal(obs2.isNewSpecies, false);
+  assert.equal(obs2.isNewObservation, false);
+  assert.equal(getDiscoveredSpeciesCount(obs2.progress), 1);
+});
+
 

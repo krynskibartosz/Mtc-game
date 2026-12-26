@@ -146,12 +146,39 @@
   text-shadow: 0 2px 0 #2D1F12;
 }
 
+/* Accessible keyboard focus indicator across all buttons & controls */
+button:focus-visible,
+[role="gridcell"]:focus-visible,
+textarea:focus-visible,
+input:focus-visible {
+  outline: 3px solid #1E3A5F;
+  outline-offset: 2px;
+}
+
+.game-moves-medallion {
+  background: radial-gradient(circle at 32% 28%, #FFE88A 0%, #F4BB42 58%, #C98216 100%);
+  border: 3px solid #7C4B0C;
+  box-shadow:
+    0 3px 0 #5C3608,
+    0 6px 14px rgba(18, 28, 18, 0.34),
+    inset 0 2px 0 rgba(255, 252, 232, 0.85);
+}
+
+.game-moves-medallion-urgent {
+  background: radial-gradient(circle at 32% 28%, #FFA28A 0%, #ED6B4E 58%, #B53B24 100%);
+  border: 3px solid #6E1D0E;
+  box-shadow:
+    0 3px 0 #511409,
+    0 6px 16px rgba(130, 26, 12, 0.42),
+    inset 0 2px 0 rgba(255, 234, 224, 0.8);
+}
+
 /* Safe area padding helpers */
 .pt-safe {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 .pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
 /* Reduced motion compliance */

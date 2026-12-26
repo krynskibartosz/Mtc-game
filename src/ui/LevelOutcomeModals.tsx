@@ -1,64 +1,271 @@
-import { CheckCircle2, Play, RotateCcw, Home, X, Lock, Heart } from 'lucide-react';
-import { BoardState, GameProgress, LevelDefinition } from '../core/types';
-import { EXTRA_MOVES_AMOUNT, EXTRA_MOVES_COST } from '../core/board';
-import { getHighestUnlockedLevelId } from '../core/progression';
+import { useRef, useState } from 'react';
+import {
+  Play,
+  RotateCcw,
+  Home,
+  X,
+  Lock,
+  CheckCircle2,
+  Heart,
+  HelpCircle,
+  Volume2,
+  VolumeX,
+  Hand,
+  Lightbulb,
+  ChevronLeft,
+} from 'lucide-react';
+import { BoardState, ControlMode, GameProgress, LevelDefinition } from '../core/types';
 import { LEVELS } from '../data/levels';
-import { CoinIcon, HeartIcon, PieceOrGoalIcon, StarIcon } from '../assets/uiIcons';
+import {
+  getHighestUnlockedLevelId,
+  msUntilNextLife,
+  PostVictoryRecommendation,
+} from '../core/progression';
+import { EXTRA_MOVES_AMOUNT, EXTRA_MOVES_COST } from '../core/board';
+import { GENERATED_IMAGES } from '../data/assetManifest';
+import {
+  BonusKindIcon,
+  CoinIcon,
+  HeartIcon,
+  PieceOrGoalIcon,
+  StarIcon,
+} from '../assets/uiIcons';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
+
+function formatCountdown(ms: number): string {
+  const totalSec = Math.ceil(ms / 1000);
+  const m = Math.floor(totalSec / 60);
+  const s = totalSec % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}
+
+/* === 1. PAUSE MODAL (with embedded Level Help & explicit real life costs) === */
+
+interface PauseModalProps {
+  level: LevelDefinition;
+  hadValidMove: boolean;
+  soundEnabled: boolean;
+  controlMode: ControlMode;
+  autoHintsEnabled: boolean;
+  onToggleSound: () => void;
+  onToggleControlMode: () => void;
+  onToggleAutoHints: () => void;
+  onResume: () => void;
+  onRestart: () => void;
+  onReturnGarden: () => void;
+}
 
 export function PauseModal({
   level,
   hadValidMove,
+  soundEnabled,
+  controlMode,
+  autoHintsEnabled,
+  onToggleSound,
+  onToggleControlMode,
+  onToggleAutoHints,
   onResume,
   onRestart,
   onReturnGarden,
-}: {
-  level: LevelDefinition;
-  hadValidMove: boolean;
-  onResume: () => void;
-  onRestart: () => void;
-  onReturnGarden: () => void;
-}) {
+}: PauseModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const [showHelp, setShowHelp] = useState(false);
+
+  useDialogFocusTrap(dialogRef, () => {
+    if (showHelp) setShowHelp(false);
+    else onResume();
+  });
+
+  const costBadge = hadValidMove ? '−1 vie' : 'Sans perdre de vie';
+
   return (
-    <div role="dialog" aria-modal="true" aria-label="Partie en pause" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65">
-      <div className="game-panel w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
-        <div>
-          <h2 className="font-display font-extrabold text-2xl text-[#2D241B]">Pause</h2>
-          <p className="text-sm font-semibold text-[#6B421F]">
-            Niveau {level.id} · {level.title}
-          </p>
-        </div>
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label={showHelp ? 'Aide du niveau' : 'Pause'}
+      data-testid="pause-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/68"
+    >
+      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+        {!showHelp ? (
+          <>
+            <div className="text-center">
+              <div className="text-xs font-extrabold uppercase tracking-wider text-[#7A4B1E]">
+                Niveau {level.id} · {level.title}
+              </div>
+              <h2 className="font-display font-extrabold text-2xl text-[#2D241B] mt-0.5">Pause</h2>
+            </div>
 
-        <div className="space-y-2.5">
-          <button
-            type="button"
-            onClick={onResume}
-            className="btn-game-green w-full py-3 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
-          >
-            <Play className="w-5 h-5 fill-current" />
-            Reprendre
-          </button>
+            <div className="space-y-2.5">
+              <button
+                type="button"
+                data-autofocus="true"
+                data-testid="btn-pause-resume"
+                onClick={onResume}
+                className="btn-game-green w-full py-3 rounded-2xl font-display font-extrabold text-lg flex items-center justify-center gap-2 min-h-[50px] cursor-pointer"
+              >
+                <Play className="w-5 h-5 fill-current" />
+                Reprendre
+              </button>
 
-          <button
-            type="button"
-            onClick={onRestart}
-            className="btn-game-gold w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 min-h-[46px] cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Recommencer {hadValidMove ? '(coûte 1 vie)' : '(gratuit)'}
-          </button>
+              <button
+                type="button"
+                data-testid="btn-pause-help"
+                onClick={() => setShowHelp(true)}
+                className="btn-game-cream w-full py-2.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-center gap-2 min-h-[44px] cursor-pointer"
+              >
+                <HelpCircle className="w-4 h-4 text-[#246A43]" />
+                Aide, bonus & obstacles
+              </button>
 
-          <button
-            type="button"
-            onClick={onReturnGarden}
-            className="btn-game-cream w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 min-h-[46px] cursor-pointer"
-          >
-            <Home className="w-4 h-4" />
-            Retour au jardin {hadValidMove ? '(abandonne)' : ''}
-          </button>
-        </div>
+              <button
+                type="button"
+                data-testid="btn-pause-restart"
+                onClick={onRestart}
+                className="btn-game-cream w-full py-2.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-between gap-2 min-h-[46px] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <RotateCcw className="w-4 h-4 text-[#6B421F]" />
+                  Recommencer
+                </span>
+                <span
+                  className={`text-xs font-extrabold px-2 py-0.5 rounded-full ${
+                    hadValidMove ? 'bg-[#FDECE8] text-[#9E2D1B]' : 'bg-[#E2F3D2] text-[#1D5432]'
+                  }`}
+                >
+                  {costBadge}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                data-testid="btn-pause-garden"
+                onClick={onReturnGarden}
+                className="btn-game-cream w-full py-2.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-between gap-2 min-h-[46px] cursor-pointer"
+              >
+                <span className="flex items-center gap-2">
+                  <Home className="w-4 h-4 text-[#246A43]" />
+                  Retour au jardin
+                </span>
+                <span
+                  className={`text-xs font-extrabold px-2 py-0.5 rounded-full ${
+                    hadValidMove ? 'bg-[#FDECE8] text-[#9E2D1B]' : 'bg-[#E2F3D2] text-[#1D5432]'
+                  }`}
+                >
+                  {costBadge}
+                </span>
+              </button>
+            </div>
+
+            {/* Quick inline match-3 preferences */}
+            <div className="pt-2 border-t border-[#E0C799] space-y-1.5">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleSound}
+                  className="px-3 py-2 rounded-xl bg-[#FFFDF5] border border-[#DFC496] text-xs font-bold text-[#3A2614] flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer"
+                >
+                  {soundEnabled ? (
+                    <Volume2 className="w-4 h-4 text-[#246A43]" />
+                  ) : (
+                    <VolumeX className="w-4 h-4 text-[#8A5D3B]" />
+                  )}
+                  {soundEnabled ? 'Son : Oui' : 'Son : Muet'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onToggleAutoHints}
+                  className="px-3 py-2 rounded-xl bg-[#FFFDF5] border border-[#DFC496] text-xs font-bold text-[#3A2614] flex items-center justify-center gap-1.5 min-h-[40px] cursor-pointer"
+                >
+                  <Lightbulb className={`w-4 h-4 ${autoHintsEnabled ? 'text-[#C57B14]' : 'text-[#9A846B]'}`} />
+                  {autoHintsEnabled ? 'Indices : Oui' : 'Indices : Non'}
+                </button>
+              </div>
+              <button
+                type="button"
+                data-testid="btn-pause-control-mode"
+                onClick={onToggleControlMode}
+                className="w-full px-3 py-2 rounded-xl bg-[#FFFDF5] border border-[#DFC496] text-xs font-bold text-[#3A2614] flex items-center justify-between gap-2 min-h-[40px] cursor-pointer"
+              >
+                <span className="flex items-center gap-1.5">
+                  <Hand className="w-4 h-4 text-[#246A43]" />
+                  Contrôle :
+                </span>
+                <span className="font-extrabold text-[#246A43]">
+                  {controlMode === 'quick' ? 'Rapide' : 'Sélection par touchers'}
+                </span>
+              </button>
+            </div>
+          </>
+        ) : (
+          /* Embedded Level Help Guide */
+          <div className="space-y-3.5" data-testid="level-help-panel">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                data-autofocus="true"
+                onClick={() => setShowHelp(false)}
+                className="btn-game-cream px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 min-h-[38px] cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                Retour
+              </button>
+              <h2 className="font-display font-extrabold text-lg text-[#2D241B]">Guide du puzzle</h2>
+              <div className="w-14" aria-hidden="true" />
+            </div>
+
+            <div className="rounded-2xl bg-[#FFFDF5] border border-[#DFC496] p-3 space-y-2">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-[#7A4B1E]">Bonus de zone</div>
+              <div className="space-y-1.5 text-xs text-[#3D2B19]">
+                <div className="flex items-center gap-2">
+                  <BonusKindIcon bonus="eclat" className="w-6 h-6 shrink-0" />
+                  <span><strong>4 pièces</strong> → Éclat (zone 3×3, +1 Floraison)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BonusKindIcon bonus="bourrasque" className="w-6 h-6 shrink-0" />
+                  <span><strong>5 pièces</strong> → Bourrasque (zone 5×5, +2 Floraison)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BonusKindIcon bonus="tourbillon" className="w-6 h-6 shrink-0" />
+                  <span><strong>6 pièces</strong> → Tourbillon (zone 7×7, +3 Floraison)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BonusKindIcon bonus="tempete" className="w-6 h-6 shrink-0" />
+                  <span><strong>7+ pièces</strong> → Tempête (zone 9×9, +4 Floraison)</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <BonusKindIcon bonus="sphere" className="w-6 h-6 shrink-0" />
+                  <span><strong>10 charges</strong> → Sphère : échange avec une pièce pour effacer toute sa couleur.</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-[#FFFDF5] border border-[#DFC496] p-3 space-y-1.5 text-xs text-[#3D2B19]">
+              <div className="text-xs font-extrabold uppercase tracking-wide text-[#7A4B1E]">Obstacles & Outils</div>
+              <p><strong>Cagettes (1 ou 2 couches)</strong> : aligne à côté ou utilise un bonus.</p>
+              <p><strong>Cordes</strong> : aligne la pièce attachée ou touche-la avec un bonus.</p>
+              <p><strong>Capsules</strong> : descends-les jusqu’aux flèches dorées en bas (la pelle les protège).</p>
+              <p><strong>Pelle & Brise</strong> : 0 coup dépensé. Le mélange automatique sans coup légal est gratuit.</p>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+/* === 2. VICTORY MODAL (mock-up inspired + smart targeted-task continuity) === */
+
+interface VictoryModalProps {
+  level: LevelDefinition;
+  score: number;
+  starsEarned: number;
+  coinsEarned: number;
+  isFirstClear: boolean;
+  recommendation: PostVictoryRecommendation;
+  onPrimaryAction: () => void;
+  onSecondaryAction: () => void;
 }
 
 export function VictoryModal({
@@ -67,263 +274,406 @@ export function VictoryModal({
   starsEarned,
   coinsEarned,
   isFirstClear,
-  hasTaskReady,
-  onReturnGarden,
-  onPlayNext,
-  hasNextLevel,
-}: {
-  level: LevelDefinition;
-  score: number;
-  starsEarned: number;
-  coinsEarned: number;
-  isFirstClear: boolean;
-  hasTaskReady: boolean;
-  onReturnGarden: () => void;
-  onPlayNext: () => void;
-  hasNextLevel: boolean;
-}) {
+  recommendation,
+  onPrimaryAction,
+  onSecondaryAction,
+}: VictoryModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef);
+
   return (
-    <div role="dialog" aria-modal="true" aria-label="Victoire !" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65">
-      <div className="game-panel w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
-        <div className="w-16 h-16 rounded-full bg-[#EEF7E6] border-2 border-[#87BA48] flex items-center justify-center mx-auto">
-          <CheckCircle2 className="w-10 h-10 text-[#246A43]" />
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Niveau réussi"
+      data-testid="victory-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/72"
+    >
+      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-center space-y-3.5">
+        {/* Warm ribbon title matching reference mockup */}
+        <div className="inline-block px-6 py-1.5 rounded-full bg-gradient-to-b from-[#FFF9E6] to-[#F3DEA9] border-2 border-[#A56B35] shadow-sm">
+          <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#1D4D2E] leading-none">
+            Bien joué !
+          </h2>
         </div>
 
-        <div>
-          <h2 className="font-display font-extrabold text-3xl text-[#246A43]">Bravo !</h2>
-          <p className="text-sm font-semibold text-[#6B421F] mt-0.5">
-            Niveau {level.id} réussi · Score {score}
-          </p>
+        <p className="text-xs font-bold text-[#6B421F]">
+          Niveau {level.id} · {level.title}
+        </p>
+
+        {/* Big radiant star */}
+        <div className="relative flex items-center justify-center py-1">
+          <div className="w-20 h-20 rounded-full bg-radial from-[#FFF5B8] via-[#F4BB42]/35 to-transparent flex items-center justify-center">
+            <StarIcon className="w-16 h-16 drop-shadow-[0_4px_10px_rgba(180,110,12,0.45)]" />
+          </div>
         </div>
 
+        {/* Reward pill */}
         {isFirstClear ? (
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl p-3 bg-[#FFFDF5] border-2 border-[#E2C282] flex flex-col items-center">
-              <StarIcon className="w-8 h-8" />
-              <span className="font-extrabold text-lg text-[#2D241B] tabular-nums mt-1">+{starsEarned} étoile</span>
+          <div className="inline-flex items-center justify-center gap-3 px-4 py-2 rounded-2xl bg-[#FFFDF5] border-2 border-[#D9B97E] shadow-xs">
+            <div className="flex items-center gap-1.5">
+              <StarIcon className="w-5 h-5" />
+              <span className="font-display font-extrabold text-base text-[#2D241B] tabular-nums">
+                +{starsEarned} étoile
+              </span>
             </div>
-            <div className="rounded-2xl p-3 bg-[#FFFDF5] border-2 border-[#E2C282] flex flex-col items-center">
-              <CoinIcon className="w-8 h-8" />
-              <span className="font-extrabold text-lg text-[#2D241B] tabular-nums mt-1">+{coinsEarned} pièces</span>
+            <span className="w-px h-5 bg-[#DFC496]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5">
+              <CoinIcon className="w-5 h-5" />
+              <span className="font-display font-extrabold text-base text-[#2D241B] tabular-nums">
+                +{coinsEarned} pièces
+              </span>
             </div>
           </div>
         ) : (
-          <div className="rounded-2xl p-3 bg-[#FFF8E4] border border-[#DFC496] text-xs font-bold text-[#6B421F]">
-            Mode entraînement : ce niveau a déjà offert son étoile.
+          <div className="rounded-2xl bg-[#FFFDF5] border-2 border-[#DFC496] px-4 py-2.5 text-xs font-bold text-[#6B421F]">
+            Entraînement réussi · 0 étoile, 0 pièce (récompenses déjà obtenues)
           </div>
         )}
 
-        {hasTaskReady && (
-          <p className="text-xs font-extrabold text-[#246A43] bg-[#EEF7E6] px-3 py-2 rounded-xl border border-[#87BA48]">
-            Un nouvel aménagement t’attend dans le carnet de travaux !
-          </p>
+        {/* Garden vignette matching mockup */}
+        <div className="relative rounded-2xl overflow-hidden border-2 border-[#C89B54] h-24 sm:h-28 shadow-inner">
+          <img
+            src={GENERATED_IMAGES.gardenTerrainBase}
+            alt="Aperçu du jardin"
+            referrerPolicy="no-referrer"
+            className="w-full h-full object-cover object-center"
+          />
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#1A3520]/80 to-transparent px-3 py-1.5 text-[11px] font-bold text-[#FFF7E4] flex items-center justify-between">
+            <span>Score : {score}</span>
+            <span>Jardin vivant</span>
+          </div>
+        </div>
+
+        {recommendation.subtitleNote && (
+          <p className="text-xs font-bold text-[#246A43] leading-snug">{recommendation.subtitleNote}</p>
         )}
 
-        <div className="space-y-2.5 pt-1">
+        <div className="space-y-2 pt-0.5">
           <button
             type="button"
-            onClick={onReturnGarden}
-            className="btn-game-green w-full py-3.5 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 min-h-[50px] cursor-pointer"
+            data-autofocus="true"
+            data-testid="btn-victory-primary"
+            onClick={onPrimaryAction}
+            className="btn-game-green w-full py-3 px-4 rounded-2xl font-display font-extrabold text-base sm:text-lg min-h-[50px] cursor-pointer"
           >
-            <Home className="w-5 h-5" />
-            Retour au jardin
+            {recommendation.primaryLabel}
           </button>
-          {hasNextLevel && (
-            <button
-              type="button"
-              onClick={onPlayNext}
-              className="btn-game-gold w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 min-h-[46px] cursor-pointer"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              Niveau suivant
-            </button>
-          )}
+
+          <button
+            type="button"
+            data-testid="btn-victory-secondary"
+            onClick={onSecondaryAction}
+            className="btn-game-cream w-full py-2.5 px-4 rounded-2xl font-bold text-sm min-h-[44px] cursor-pointer"
+          >
+            {recommendation.secondaryLabel}
+          </button>
         </div>
       </div>
     </div>
   );
+}
+
+/* === 3. OUT OF MOVES MODAL (transparent 100-coin offer & 1-life costs) === */
+
+interface OutOfMovesModalProps {
+  board: BoardState;
+  coins: number;
+  lives: number;
+  nextLifeMs: number;
+  onBuyExtraMoves: () => void;
+  onRestart: () => void;
+  onReturnGarden: () => void;
+  onRefillLivesDemo: () => void;
 }
 
 export function OutOfMovesModal({
   board,
   coins,
+  lives,
+  nextLifeMs,
   onBuyExtraMoves,
   onRestart,
   onReturnGarden,
-}: {
-  board: BoardState;
-  coins: number;
-  onBuyExtraMoves: () => void;
-  onRestart: () => void;
-  onReturnGarden: () => void;
-}) {
-  const canContinue = !board.extraMovesUsed && coins >= EXTRA_MOVES_COST;
+  onRefillLivesDemo,
+}: OutOfMovesModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef);
+
+  const canBuy = !board.extraMovesUsed && coins >= EXTRA_MOVES_COST;
+  const remainingGoals = board.goals.filter((g) => g.current < g.target);
+  const willHitZeroLives = lives <= 1;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Plus de coups" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65">
-      <div className="game-panel w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Plus de coups"
+      data-testid="out-of-moves-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/72"
+    >
+      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-center space-y-4">
         <div>
           <h2 className="font-display font-extrabold text-2xl text-[#2D241B]">Plus de coups !</h2>
-          <p className="text-sm font-medium text-[#6B421F] mt-1">
-            Objectifs restants à accomplir :
+          <p className="text-xs font-semibold text-[#6B421F] mt-1">
+            Il te reste encore un peu à récolter :
           </p>
         </div>
 
-        <div className="flex items-center justify-center gap-4 py-2 px-3 rounded-2xl bg-[#FFFDF5] border border-[#DFC496]">
-          {board.goals.map((g) => {
-            const rem = Math.max(0, g.target - g.current);
-            return (
-              <div key={g.id} className="flex items-center gap-1.5">
-                <PieceOrGoalIcon type={g.type} color={g.color} className="w-7 h-7" />
-                <span className={`font-extrabold text-base tabular-nums ${rem === 0 ? 'text-[#246A43]' : 'text-[#C94A32]'}`}>
-                  {rem === 0 ? 'OK' : rem}
-                </span>
-              </div>
-            );
-          })}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          {remainingGoals.map((g) => (
+            <div
+              key={g.id}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFFDF5] border-2 border-[#DFC496]"
+            >
+              <PieceOrGoalIcon type={g.type} color={g.color} className="w-6 h-6" />
+              <span className="font-extrabold text-sm text-[#2D241B] tabular-nums">
+                {g.target - g.current} restant{g.target - g.current > 1 ? 's' : ''}
+              </span>
+            </div>
+          ))}
         </div>
 
-        {!board.extraMovesUsed && (
+        {/* +5 moves continuation offer (explicitly shows cost vs available coins) */}
+        <div className="space-y-1.5">
+          {!board.extraMovesUsed ? (
+            <button
+              type="button"
+              data-autofocus={canBuy ? 'true' : undefined}
+              data-testid="btn-buy-extra-moves"
+              disabled={!canBuy}
+              onClick={onBuyExtraMoves}
+              className={`w-full py-3 px-4 rounded-2xl flex flex-col items-center justify-center min-h-[54px] ${
+                canBuy
+                  ? 'btn-game-gold cursor-pointer'
+                  : 'bg-[#E6D9C0] border-2 border-[#C4AE88] text-[#7D6A52] opacity-85 cursor-not-allowed'
+              }`}
+            >
+              <span className="font-display font-extrabold text-base flex items-center gap-2">
+                <CoinIcon className="w-5 h-5" />
+                Continuer — +{EXTRA_MOVES_AMOUNT} coups
+              </span>
+              <span className="text-xs font-bold mt-0.5 tabular-nums">
+                {canBuy
+                  ? `${EXTRA_MOVES_COST} pièces · Tu en as ${coins}`
+                  : `${coins} / ${EXTRA_MOVES_COST} pièces disponibles`}
+              </span>
+            </button>
+          ) : (
+            <div
+              data-testid="extra-moves-used-note"
+              className="rounded-2xl bg-[#F5E8CE] border border-[#D4B782] px-3 py-2.5 text-xs font-bold text-[#6B421F]"
+            >
+              Prolongation +{EXTRA_MOVES_AMOUNT} coups déjà utilisée pour cette tentative.
+            </div>
+          )}
+        </div>
+
+        <div className="space-y-2 pt-1">
           <button
             type="button"
-            disabled={!canContinue}
-            onClick={onBuyExtraMoves}
-            className="btn-game-green w-full py-3.5 rounded-2xl font-extrabold text-base flex items-center justify-center gap-2 min-h-[52px] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            data-autofocus={!canBuy ? 'true' : undefined}
+            data-testid="btn-oom-restart"
+            onClick={onRestart}
+            className="btn-game-cream w-full py-2.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-between gap-2 min-h-[46px] cursor-pointer"
           >
-            <span>+{EXTRA_MOVES_AMOUNT} coups</span>
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/20 text-sm tabular-nums">
-              <CoinIcon className="w-4 h-4" />
-              {EXTRA_MOVES_COST}
+            <span className="flex items-center gap-2">
+              <RotateCcw className="w-4 h-4 text-[#6B421F]" />
+              Recommencer
+            </span>
+            <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-[#FDECE8] text-[#9E2D1B]">
+              −1 vie
             </span>
           </button>
-        )}
 
-        <div className="grid grid-cols-2 gap-2.5">
           <button
             type="button"
-            onClick={onRestart}
-            className="btn-game-gold py-2.5 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
-          >
-            <RotateCcw className="w-4 h-4" />
-            Recommencer
-          </button>
-          <button
-            type="button"
+            data-testid="btn-oom-garden"
             onClick={onReturnGarden}
-            className="btn-game-cream py-2.5 px-3 rounded-xl font-extrabold text-xs flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
+            className="btn-game-cream w-full py-2.5 px-4 rounded-2xl font-bold text-sm flex items-center justify-between gap-2 min-h-[46px] cursor-pointer"
           >
-            <Home className="w-4 h-4" />
-            Jardin
+            <span className="flex items-center gap-2">
+              <Home className="w-4 h-4 text-[#246A43]" />
+              Retour au jardin
+            </span>
+            <span className="text-xs font-extrabold px-2 py-0.5 rounded-full bg-[#FDECE8] text-[#9E2D1B]">
+              −1 vie
+            </span>
           </button>
         </div>
 
-        <p className="text-[11px] font-medium text-[#7A5D40]">
-          Prolonger poursuit cette tentative sans perdre de vie. Quitter ou recommencer retire 1 vie.
-        </p>
+        {willHitZeroLives && (
+          <div className="rounded-2xl bg-[#FFFDF5] border border-[#DFC496] p-2.5 text-[11px] font-semibold text-[#5E4226] space-y-1.5">
+            <p>
+              Dernière vie : une vie revient toutes les 30 min
+              {nextLifeMs > 0 ? ` (prochaine dans ${formatCountdown(nextLifeMs)})` : ''}.
+            </p>
+            <button
+              type="button"
+              onClick={onRefillLivesDemo}
+              className="text-xs font-extrabold text-[#246A43] underline cursor-pointer"
+            >
+              Recharger mes vies (démo)
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-export function LivesModal({
-  progress,
-  onRefillDemo,
-  onClose,
-}: {
+/* === 4. LIVES MODAL === */
+
+interface LivesModalProps {
   progress: GameProgress;
+  now: number;
   onRefillDemo: () => void;
   onClose: () => void;
-}) {
+}
+
+export function LivesModal({ progress, now, onRefillDemo, onClose }: LivesModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef, onClose);
+  const nextMs = msUntilNextLife(progress, now);
+
   return (
-    <div role="dialog" aria-modal="true" aria-label="Vies" className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Gestion des vies"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65"
+    >
       <div className="game-panel w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
         <div className="flex items-center justify-between">
-          <h2 className="font-display font-extrabold text-xl text-[#2D241B]">Mes vies</h2>
-          <button type="button" onClick={onClose} aria-label="Fermer" className="btn-game-cream w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer">
+          <div className="w-8" />
+          <HeartIcon className="w-12 h-12" />
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="btn-game-cream w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="flex items-center justify-center gap-2 py-2">
-          {Array.from({ length: progress.maxLives }).map((_, i) => (
-            <HeartIcon key={i} className={`w-9 h-9 ${i < progress.lives ? 'opacity-100' : 'opacity-25 grayscale'}`} />
-          ))}
-        </div>
+        <h2 className="font-display font-extrabold text-2xl text-[#2D241B]">
+          {progress.lives} / {progress.maxLives} vies
+        </h2>
 
-        <p className="text-sm text-[#594633]">
-          Une vie se régénère automatiquement toutes les 30 minutes. Aucune dépense en argent réel n’existe dans ce prototype.
+        <p className="text-sm text-[#594633] leading-relaxed">
+          Une vie se régénère naturellement toutes les 30 minutes (max {progress.maxLives}). Tu ne perds une vie qu’en cas de défaite confirmée ou d’abandon après un premier coup valide.
         </p>
 
-        {progress.lives < progress.maxLives ? (
+        {progress.lives < progress.maxLives && (
+          <div className="rounded-xl bg-[#FFFDF5] border border-[#DFC496] px-3 py-2 text-xs font-extrabold text-[#7A4B1E] tabular-nums">
+            Prochaine vie dans {formatCountdown(nextMs)}
+          </div>
+        )}
+
+        <div className="space-y-2 pt-1">
+          {progress.lives < progress.maxLives && (
+            <button
+              type="button"
+              data-autofocus="true"
+              onClick={onRefillDemo}
+              className="btn-game-gold w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 min-h-[46px] cursor-pointer"
+            >
+              <Heart className="w-4 h-4 fill-current" />
+              Recharger mes vies (démo)
+            </button>
+          )}
           <button
             type="button"
-            onClick={onRefillDemo}
-            className="btn-game-green w-full py-3 rounded-2xl font-extrabold text-sm flex items-center justify-center gap-2 min-h-[48px] cursor-pointer"
+            data-autofocus={progress.lives >= progress.maxLives ? 'true' : undefined}
+            onClick={onClose}
+            className="btn-game-green w-full py-3 rounded-2xl font-extrabold text-sm min-h-[46px] cursor-pointer"
           >
-            <Heart className="w-4 h-4 fill-current" />
-            Recharger mes vies — démo
+            Compris
           </button>
-        ) : (
-          <div className="text-sm font-extrabold text-[#246A43]">Tes 5 vies sont déjà au maximum !</div>
-        )}
+        </div>
       </div>
     </div>
   );
 }
 
-export function LevelSelectModal({
-  progress,
-  onSelectLevel,
-  onClose,
-}: {
+/* === 5. LEVEL SELECTOR MODAL === */
+
+interface LevelSelectModalProps {
   progress: GameProgress;
   onSelectLevel: (levelId: number) => void;
   onClose: () => void;
-}) {
+}
+
+export function LevelSelectModal({ progress, onSelectLevel, onClose }: LevelSelectModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef, onClose);
   const highestUnlocked = getHighestUnlockedLevelId(progress);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Choisir un niveau" className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-[#142316]/65">
-      <div className="game-panel w-full max-w-lg max-h-[86vh] rounded-3xl flex flex-col overflow-hidden">
+    <div
+      ref={dialogRef}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Choisir un niveau"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#142316]/65"
+    >
+      <div className="game-panel w-full max-w-xl max-h-[88vh] rounded-3xl flex flex-col overflow-hidden">
         <div className="flex items-center justify-between px-5 py-4 border-b-2 border-[#DFC496] bg-[#F8E7C2]">
           <div>
-            <h2 className="font-display font-extrabold text-xl text-[#2D241B]">Les 20 niveaux</h2>
+            <h2 className="font-display font-extrabold text-xl text-[#2D241B]">Niveaux du Chapitre 1</h2>
             <p className="text-xs font-semibold text-[#6B421F]">
-              Rejouer un niveau réussi est un entraînement (l’étoile s’obtient une seule fois).
+              Première réussite : +1 étoile et +50 pièces · Rejouer : entraînement (0 étoile, 0 pièce)
             </p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fermer" className="btn-game-cream w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer">
+          <button
+            type="button"
+            data-autofocus="true"
+            onClick={onClose}
+            aria-label="Fermer la sélection des niveaux"
+            className="btn-game-cream w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer"
+          >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <div className="flex-1 overflow-y-auto p-4 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {LEVELS.map((lv) => {
-            const done = Boolean(progress.completedLevels[lv.id]);
-            const unlocked = lv.id <= highestUnlocked;
+          {LEVELS.map((lvl) => {
+            const completed = Boolean(progress.completedLevels[lvl.id]);
+            const unlocked = lvl.id <= highestUnlocked;
             return (
               <button
-                key={lv.id}
+                key={lvl.id}
                 type="button"
                 disabled={!unlocked}
-                onClick={() => onSelectLevel(lv.id)}
-                className={`rounded-2xl p-3 border-2 text-center flex flex-col items-center justify-center gap-1 min-h-[84px] transition-transform ${
+                onClick={() => onSelectLevel(lvl.id)}
+                className={`rounded-2xl p-3 border-2 text-left transition-transform ${
                   unlocked
-                    ? done
-                      ? 'bg-[#EEF7E6] border-[#87BA48] cursor-pointer hover:scale-[1.03]'
-                      : 'bg-[#FFFDF5] border-[#F4BB42] cursor-pointer hover:scale-[1.03]'
-                    : 'bg-[#EDE0C6] border-[#D3BE97] opacity-60 cursor-not-allowed'
+                    ? completed
+                      ? 'bg-[#F0F7E6] border-[#79A942] hover:scale-[1.02] cursor-pointer'
+                      : 'bg-[#FFFDF5] border-[#F4BB42] hover:scale-[1.02] cursor-pointer shadow-sm'
+                    : 'bg-[#ECE3D0] border-[#CDBCA0] opacity-65 cursor-not-allowed'
                 }`}
               >
-                <div className="flex items-center gap-1">
-                  <span className="font-display font-extrabold text-lg text-[#2D241B] tabular-nums">{lv.id}</span>
-                  {done ? (
-                    <StarIcon className="w-4 h-4" />
+                <div className="flex items-center justify-between">
+                  <span className="font-display font-extrabold text-base text-[#2D241B] tabular-nums">
+                    Niv. {lvl.id}
+                  </span>
+                  {completed ? (
+                    <CheckCircle2 className="w-4 h-4 text-[#246A43]" />
                   ) : !unlocked ? (
-                    <Lock className="w-3.5 h-3.5 text-[#7A6248]" />
-                  ) : null}
+                    <Lock className="w-4 h-4 text-[#8D7A64]" />
+                  ) : (
+                    <StarIcon className="w-4 h-4" />
+                  )}
                 </div>
-                <span className="text-[11px] font-bold text-[#594633] leading-tight line-clamp-2">{lv.title}</span>
+                <div className="text-xs font-bold text-[#4B3926] truncate mt-1">{lvl.title}</div>
+                <div className="text-[11px] font-semibold text-[#7A4B1E] mt-0.5 tabular-nums">
+                  {lvl.moves} coups {completed ? '· Rejouer' : ''}
+                </div>
               </button>
             );
           })}

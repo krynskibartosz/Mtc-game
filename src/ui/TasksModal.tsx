@@ -1,16 +1,18 @@
-import { X, MapPin, Hammer, CheckCircle2, Play } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { X, MapPin, Hammer, CheckCircle2, Play, Check } from 'lucide-react';
 import { GameProgress, TaskDefinition } from '../core/types';
 import { GARDEN_SLOTS, TASKS, ZONES } from '../data/world';
 import { getAvailableTasks, isChapterOneComplete } from '../core/progression';
 import { StarIcon } from '../assets/uiIcons';
 import { GENERATED_IMAGES } from '../data/assetManifest';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface TasksModalProps {
   progress: GameProgress;
   highlightedTaskId: string | null;
   onFocusSlot: (slotId: string) => void;
-  onCompleteTask: (taskId: string) => void;
-  onGoPlayLevel: () => void;
+  onCompleteTask: (taskId: string, chosenVariantId?: string) => void;
+  onGoPlayLevel: (targetTaskId: string) => void;
   onOpenApiary: () => void;
   onClose: () => void;
 }
@@ -24,6 +26,13 @@ export function TasksModal({
   onOpenApiary,
   onClose,
 }: TasksModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef, onClose);
+
+  const [confirmingTaskId, setConfirmingTaskId] = useState<string | null>(null);
+  const [selectedVariantByTask, setSelectedVariantByTask] = useState<Record<string, string>>({});
+  const [submittingTaskId, setSubmittingTaskId] = useState<string | null>(null);
+
   const availableTasks = getAvailableTasks(progress);
   const completedCount = Object.keys(progress.completedTasks).length;
   const totalTasks = TASKS.length;
@@ -34,25 +43,56 @@ export function TasksModal({
       ? ZONES.find((z) => z.id === availableTasks[0].zoneId)
       : ZONES[ZONES.length - 1];
 
+  const handleOpenConfirm = (task: TaskDefinition) => {
+    const slot = GARDEN_SLOTS.find((s) => s.id === task.slotId);
+    if (slot?.variants && slot.variants.length > 0 && !selectedVariantByTask[task.id]) {
+      const defaultVar = progress.slotVariants[slot.id] ?? slot.variants[0].id;
+      setSelectedVariantByTask((prev) => ({ ...prev, [task.id]: defaultVar }));
+    }
+    setConfirmingTaskId(task.id);
+  };
+
+  const handleConfirmSpend = (task: TaskDefinition) => {
+    if (submittingTaskId === task.id) return;
+    setSubmittingTaskId(task.id);
+    const chosenVariant = selectedVariantByTask[task.id];
+    onCompleteTask(task.id, chosenVariant);
+  };
+
   const renderTaskCard = (task: TaskDefinition) => {
     const slot = GARDEN_SLOTS.find((s) => s.id === task.slotId);
     const canAfford = progress.stars >= task.starCost;
+    const missingStars = Math.max(0, task.starCost - progress.stars);
+    const remainingAfter = Math.max(0, progress.stars - task.starCost);
     const isHighlighted = highlightedTaskId === task.id;
-    const hasVariants = Boolean(slot?.variants && slot.variants.length > 0);
+    const isConfirming = confirmingTaskId === task.id;
+    const variants = slot?.variants ?? [];
+    const hasVariants = variants.length > 0;
+    const activeVariantId =
+      selectedVariantByTask[task.id] ?? progress.slotVariants[task.slotId] ?? variants[0]?.id;
 
     return (
       <div
         key={task.id}
+        data-testid={`task-card-${task.id}`}
         className={`rounded-2xl p-4 border-2 transition-colors ${
-          isHighlighted
-            ? 'bg-[#FFFDF5] border-[#246A43] shadow-md'
-            : 'bg-[#FFFBF0] border-[#D8BE94]'
+          isConfirming
+            ? 'bg-[#FFFDF4] border-[#246A43] shadow-md ring-2 ring-[#87BA48]/35'
+            : isHighlighted
+              ? 'bg-[#FFFDF5] border-[#246A43] shadow-md'
+              : 'bg-[#FFFBF0] border-[#D8BE94]'
         }`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#7A4B1E]">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-bold text-[#7A4B1E]">
               <span>{ZONES.find((z) => z.id === task.zoneId)?.name}</span>
+              {slot && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span>{slot.name}</span>
+                </>
+              )}
               {hasVariants && (
                 <>
                   <span aria-hidden="true">·</span>
@@ -72,42 +112,123 @@ export function TasksModal({
           </div>
         </div>
 
-        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={() => onFocusSlot(task.slotId)}
-            className="btn-game-cream px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 min-h-[40px] cursor-pointer whitespace-nowrap"
+        {/* Explicit voluntary spend confirmation panel */}
+        {isConfirming && canAfford ? (
+          <div
+            data-testid={`task-confirm-panel-${task.id}`}
+            className="mt-3.5 rounded-2xl p-3.5 bg-[#F5F9EE] border-2 border-[#6EA33E] space-y-3"
           >
-            <MapPin className="w-4 h-4 text-[#246A43]" />
-            Localiser
-          </button>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#214B2F]">
+              <span>Coût de l’aménagement : −{task.starCost} ★</span>
+              <span className="tabular-nums text-[#4E693F]">
+                Solde : {progress.stars} ★ → {remainingAfter} ★
+              </span>
+            </div>
 
-          {canAfford ? (
+            {hasVariants && (
+              <div className="space-y-1.5">
+                <div className="text-[11px] font-extrabold text-[#3B5432]">
+                  Choisis l’apparence (modifiable ensuite au jardin) :
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {variants.map((v) => {
+                    const chosen = activeVariantId === v.id;
+                    return (
+                      <button
+                        key={v.id}
+                        type="button"
+                        data-testid={`task-variant-${task.id}-${v.id}`}
+                        aria-pressed={chosen}
+                        onClick={() =>
+                          setSelectedVariantByTask((prev) => ({ ...prev, [task.id]: v.id }))
+                        }
+                        className={`rounded-xl px-2 py-2 border-2 text-left flex items-center gap-1.5 cursor-pointer transition-colors min-h-[42px] ${
+                          chosen
+                            ? 'bg-[#FFFDF5] border-[#246A43] text-[#1D482B] shadow-xs'
+                            : 'bg-[#FFFDF5]/70 border-[#D8BE94] text-[#594633] hover:bg-[#FFFDF5]'
+                        }`}
+                      >
+                        <span
+                          className="w-4 h-4 rounded-full border border-[#5A3918]/40 shrink-0 flex items-center justify-center"
+                          style={{ backgroundColor: v.palette[0] }}
+                        >
+                          {chosen && <Check className="w-2.5 h-2.5 text-white drop-shadow" />}
+                        </span>
+                        <span className="text-[11px] font-bold leading-tight">{v.name}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-0.5">
+              <button
+                type="button"
+                data-testid="btn-cancel-task-spend"
+                onClick={() => setConfirmingTaskId(null)}
+                className="btn-game-cream px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold min-h-[44px] cursor-pointer"
+              >
+                Annuler
+              </button>
+              <button
+                type="button"
+                data-testid="btn-confirm-task-spend"
+                disabled={submittingTaskId === task.id}
+                onClick={() => handleConfirmSpend(task)}
+                className="btn-game-green px-4 py-2 rounded-xl text-xs sm:text-sm font-extrabold flex items-center gap-1.5 min-h-[44px] cursor-pointer"
+              >
+                <Hammer className="w-4 h-4" />
+                Confirmer (−{task.starCost} ★)
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
-              onClick={() => onCompleteTask(task.id)}
-              className="btn-game-green px-5 py-2 rounded-xl text-sm font-extrabold flex items-center gap-2 min-h-[44px] cursor-pointer whitespace-nowrap"
+              onClick={() => onFocusSlot(task.slotId)}
+              className="btn-game-cream px-3 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 min-h-[40px] cursor-pointer whitespace-nowrap"
             >
-              <Hammer className="w-4 h-4" />
-              Aménager
+              <MapPin className="w-4 h-4 text-[#246A43]" />
+              Localiser
             </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onGoPlayLevel}
-              className="btn-game-gold px-4 py-2 rounded-xl text-sm font-extrabold flex items-center gap-1.5 min-h-[44px] cursor-pointer whitespace-nowrap"
-            >
-              <Play className="w-4 h-4 fill-current" />
-              Jouer pour gagner une étoile
-            </button>
-          )}
-        </div>
+
+            {canAfford ? (
+              <button
+                type="button"
+                data-testid={`btn-start-task-${task.id}`}
+                onClick={() => handleOpenConfirm(task)}
+                className="btn-game-green px-5 py-2 rounded-xl text-sm font-extrabold flex items-center gap-2 min-h-[44px] cursor-pointer whitespace-nowrap"
+              >
+                <Hammer className="w-4 h-4" />
+                Aménager
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className="text-[11px] font-bold text-[#8A4A1C] tabular-nums">
+                  Manque {missingStars} ★
+                </span>
+                <button
+                  type="button"
+                  data-testid={`btn-play-for-${task.id}`}
+                  onClick={() => onGoPlayLevel(task.id)}
+                  className="btn-game-gold px-4 py-2 rounded-xl text-sm font-extrabold flex items-center gap-1.5 min-h-[44px] cursor-pointer whitespace-nowrap"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  Jouer pour gagner une étoile
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   };
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Carnet de travaux"
@@ -135,6 +256,7 @@ export function TasksModal({
 
           <button
             type="button"
+            data-autofocus="true"
             onClick={onClose}
             aria-label="Fermer le carnet de travaux"
             className="btn-game-cream w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer"

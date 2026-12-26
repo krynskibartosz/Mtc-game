@@ -434,11 +434,19 @@ export function ensureGameTextures(scene: Phaser.Scene) {
 
   // === 3. OBSTACLES & MISSION CAPSULE (128x128) ===
 
-  // 1-Layer Crate
+  // 1-Layer Crate (light warm pine with single diagonal brace)
   make('crate_1', 128, 128, (ctx) => {
     ctx.save();
-    ctx.fillStyle = '#C68846';
-    ctx.strokeStyle = '#6B421F';
+    ctx.fillStyle = 'rgba(65, 36, 12, 0.22)';
+    ctx.beginPath();
+    ctx.roundRect(14, 18, 100, 100, 14);
+    ctx.fill();
+
+    const frameGrad = ctx.createLinearGradient(12, 12, 116, 116);
+    frameGrad.addColorStop(0, '#E3A962');
+    frameGrad.addColorStop(1, '#B87837');
+    ctx.fillStyle = frameGrad;
+    ctx.strokeStyle = '#6A3E1A';
     ctx.lineWidth = 5;
     ctx.beginPath();
     ctx.roundRect(12, 12, 104, 104, 14);
@@ -446,20 +454,20 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     ctx.stroke();
 
     // Inner recessed planks
-    ctx.fillStyle = '#A86B32';
+    ctx.fillStyle = '#C98A46';
     ctx.fillRect(24, 24, 80, 80);
-    ctx.strokeStyle = '#6B421F';
+    ctx.strokeStyle = '#754620';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.moveTo(24, 50);
-    ctx.lineTo(104, 50);
-    ctx.moveTo(24, 78);
-    ctx.lineTo(104, 78);
+    ctx.moveTo(24, 51);
+    ctx.lineTo(104, 51);
+    ctx.moveTo(24, 77);
+    ctx.lineTo(104, 77);
     ctx.stroke();
 
-    // Diagonal brace
-    ctx.fillStyle = '#D79B58';
-    ctx.strokeStyle = '#6B421F';
+    // Single diagonal brace
+    ctx.fillStyle = '#E6AF6B';
+    ctx.strokeStyle = '#6A3E1A';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(24, 92);
@@ -470,8 +478,16 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     ctx.fill();
     ctx.stroke();
 
+    // Top-left warm highlight
+    ctx.strokeStyle = 'rgba(255, 244, 214, 0.55)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(22, 18);
+    ctx.lineTo(106, 18);
+    ctx.stroke();
+
     // Corner nails
-    ctx.fillStyle = '#4B311A';
+    ctx.fillStyle = '#5B3618';
     for (const [nx, ny] of [[20, 20], [108, 20], [20, 108], [108, 108]]) {
       ctx.beginPath();
       ctx.arc(nx, ny, 3.5, 0, Math.PI * 2);
@@ -480,23 +496,31 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     ctx.restore();
   });
 
-  // 2-Layer Reinforced Crate (iron bands + darker hardwood)
+  // 2-Layer Reinforced Crate (darker hardwood + double X brace + iron corner brackets & central medallion)
   make('crate_2', 128, 128, (ctx) => {
     ctx.save();
-    ctx.fillStyle = '#9E622C';
-    ctx.strokeStyle = '#4C2A10';
+    ctx.fillStyle = 'rgba(42, 22, 8, 0.28)';
+    ctx.beginPath();
+    ctx.roundRect(12, 16, 104, 104, 14);
+    ctx.fill();
+
+    const frameGrad = ctx.createLinearGradient(10, 10, 118, 118);
+    frameGrad.addColorStop(0, '#9B5F2B');
+    frameGrad.addColorStop(1, '#683A14');
+    ctx.fillStyle = frameGrad;
+    ctx.strokeStyle = '#3B1F0A';
     ctx.lineWidth = 6;
     ctx.beginPath();
     ctx.roundRect(10, 10, 108, 108, 14);
     ctx.fill();
     ctx.stroke();
 
-    ctx.fillStyle = '#7E4B20';
+    ctx.fillStyle = '#74421B';
     ctx.fillRect(24, 24, 80, 80);
 
-    // Cross X planks
-    ctx.fillStyle = '#BA7C3E';
-    ctx.strokeStyle = '#4C2A10';
+    // Double Cross X planks
+    ctx.fillStyle = '#B8773A';
+    ctx.strokeStyle = '#3E210B';
     ctx.lineWidth = 3.5;
     ctx.beginPath();
     ctx.moveTo(24, 92);
@@ -515,34 +539,52 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     ctx.fill();
     ctx.stroke();
 
-    // Metal corner brackets & central rivet plate
-    ctx.fillStyle = '#6C7A82';
-    ctx.strokeStyle = '#2F3A40';
+    // Iron corner brackets (high contrast vs crate_1)
+    ctx.fillStyle = '#5F717B';
+    ctx.strokeStyle = '#253137';
     ctx.lineWidth = 3;
+    const corners = [
+      [10, 10],
+      [92, 10],
+      [10, 92],
+      [92, 92],
+    ];
+    for (const [cx, cy] of corners) {
+      ctx.beginPath();
+      ctx.roundRect(cx, cy, 26, 26, 6);
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // Central iron plate with gold double-rivet
+    ctx.fillStyle = '#5F717B';
+    ctx.strokeStyle = '#253137';
+    ctx.lineWidth = 3.5;
     ctx.beginPath();
-    ctx.roundRect(48, 48, 32, 32, 6);
+    ctx.roundRect(44, 44, 40, 40, 8);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#F4BB42';
+    ctx.fillStyle = '#F7CA54';
     ctx.beginPath();
-    ctx.arc(64, 64, 6, 0, Math.PI * 2);
+    ctx.arc(57, 64, 5, 0, Math.PI * 2);
+    ctx.arc(71, 64, 5, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });
 
-  // Rope Overlay
+  // Rope Overlay (clearly wraps over the piece while keeping underlying piece readable!)
   make('rope_overlay', 128, 128, (ctx) => {
     ctx.save();
     const drawCord = (x1: number, y1: number, x2: number, y2: number) => {
-      ctx.strokeStyle = '#5B3A18';
-      ctx.lineWidth = 14;
+      ctx.strokeStyle = '#4E2F10';
+      ctx.lineWidth = 13;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
 
-      ctx.strokeStyle = '#E1BA7A';
-      ctx.lineWidth = 8;
+      ctx.strokeStyle = '#EAC482';
+      ctx.lineWidth = 7.5;
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
@@ -550,21 +592,21 @@ export function ensureGameTextures(scene: Phaser.Scene) {
 
       ctx.strokeStyle = '#9C6D32';
       ctx.lineWidth = 3;
-      ctx.setLineDash([6, 8]);
+      ctx.setLineDash([6, 7]);
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
       ctx.stroke();
       ctx.setLineDash([]);
     };
-    drawCord(18, 22, 110, 106);
-    drawCord(110, 22, 18, 106);
-    // Center knot
+    drawCord(14, 18, 114, 110);
+    drawCord(114, 18, 14, 110);
+    // Corner anchor wraps
     ctx.fillStyle = '#D9AF6B';
-    ctx.strokeStyle = '#5B3A18';
+    ctx.strokeStyle = '#4E2F10';
     ctx.lineWidth = 4;
     ctx.beginPath();
-    ctx.arc(64, 64, 12, 0, Math.PI * 2);
+    ctx.arc(64, 64, 11, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
     ctx.restore();

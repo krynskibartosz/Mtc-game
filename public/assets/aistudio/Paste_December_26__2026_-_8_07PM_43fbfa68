@@ -1,0 +1,550 @@
+# BIODEX — Refonte UX/UI du mini\-jeu match\-3
+
+## Mode d’emploi
+
+Document préparé le 26 décembre 2026 pour le projet BIODEX existant, dépôt `krynskibartosz/Mtc-game`\. Joindre ce fichier à Google AI Studio et, si possible, la maquette « BIODEX · Le plaisir de chaque coup »\. Le message court fourni séparément permet de lancer le travail\.
+
+La maquette est une direction artistique originale\. Ce n’est ni une capture du jeu modifié, ni une définition des niveaux\. Les positions des pièces, les quantités, les mouvements, les capacités et les récompenses doivent provenir du moteur et des données réelles\. Le présent document décrit les améliorations à réaliser ; elles ne sont pas déjà implémentées\.
+
+---
+
+# PROMPT À EXÉCUTER DANS LE PROJET
+
+## 1\. Mission et résultat attendu
+
+Agis comme une équipe de conception de jeux mobiles réunissant game UX, direction artistique, interaction design, accessibilité et développement React/TypeScript/Phaser\.
+
+Améliore directement le mini\-jeu match\-3 de BIODEX dans le projet existant\. L’objectif est une expérience mobile immédiatement compréhensible, agréable à manipuler et cohérente avec l’univers de biodiversité : chaque geste est reconnu, chaque cascade se comprend, chaque récompense donne envie de retourner aménager son jardin\.
+
+La référence de plaisir de jeu est celle des bons jeux de puzzle et de restauration de jardin : pièces généreuses, gestes simples, effets satisfaisants, progression visible\. Développe une identité BIODEX avec ses propres illustrations, sa palette naturelle et ses aménagements\.
+
+« Excellente UX/UI en 2026 » désigne ici une exigence de qualité vérifiable\. Aucun classement, label ou effet visuel ne suffit à la démontrer\. La réussite se juge sur le rendu réel, la précision des interactions, la compréhension, la fluidité et la continuité de la partie\.
+
+Commence par lire l’existant et ses instructions\. Présente brièvement les décisions utiles, puis implémente en incréments cohérents\. Livre le travail jouable dans l’aperçu avec les vérifications réellement réalisées\. Les limites d’outils doivent être signalées précisément, sans faire passer une inspection de code pour un essai sur appareil\.
+
+## 2\. Socle à conserver
+
+La base de référence auditée est le commit `6ff052e9f2dd3fb84692bad873be407068d710a5`\. Si le projet a avancé depuis, conserve ses changements récents et adapte le travail à la version actuelle\.
+
+Conserve :
+
+- React, TypeScript et Phaser ; le moteur existant reste la source de vérité\.
+- Les vingt niveaux, leurs règles et leurs configurations corrigées\.
+- Les quinze tâches qui consomment vingt étoiles au total\.
+- Les douze espèces et les deux observations du Paon\-du\-jour comptant une seule espèce\.
+- Le jardin, le Biodex, le rucher, les variantes et la boucle de progression\.
+- Les corrections de reprise, d’import, de validation, de récompenses et de récolte\.
+- La compatibilité des sauvegardes existantes\. Tout nouveau réglage possède une valeur par défaut et une migration explicite si nécessaire\.
+
+Le périmètre est le plateau et son parcours immédiat : entrée dans un niveau, jeu, outils, aide, pause, fin de tentative, récompense et retour au travail visé\. Les adaptations du jardin servent cette continuité\. Évalue séparément toute proposition qui changerait la difficulté ou l’économie\.
+
+## 3\. Économie exacte à respecter
+
+Ces règles ont été vérifiées dans la base de référence\. Relis leur implémentation actuelle avant de raccorder les écrans\.
+
+|Élément                                |Règle                                                                   |
+|---------------------------------------|------------------------------------------------------------------------|
+|Nouvelle partie                        |200 pièces, 0 étoile, 5 vies, 5 pelles et 5 brises                      |
+|Première victoire d’un niveau          |+1 étoile et +50 pièces, une seule fois                                 |
+|Nouvelle victoire d’un niveau terminé  |0 nouvelle étoile et 0 nouvelle pièce                                   |
+|Entrée dans un niveau                  |Aucune vie retirée à l’entrée                                           |
+|Échec ou abandon                       |Une vie retirée à la finalisation après au moins un coup valide         |
+|Échange refusé                         |Aucun coup consommé                                                     |
+|Prolongation                           |+5 coups pour 100 pièces, une seule fois par tentative                  |
+|Régénération                           |Une vie toutes les 30 minutes, maximum cinq                             |
+|Recharge de démo                       |Remplit gratuitement les vies ; la mention « démo » reste explicite     |
+|Pelle                                  |Une utilisation sur une cible valide, aucun coup ; peut activer un bonus|
+|Brise                                  |Une utilisation pour le mélange manuel réussi, aucun coup               |
+|Mélange automatique faute de coup légal|Ne consomme pas de brise                                                |
+|Réapprovisionnement des outils         |Aucun mécanisme existant dans ce chapitre                               |
+|Aménagements                           |Quinze tâches, vingt étoiles au total                                   |
+|Personnalisation après restauration    |Gratuite                                                                |
+|Fin du chapitre                        |Travaux terminés et premier pot de miel effectivement enregistré        |
+
+Le score du plateau est secondaire\. Il ne faut pas le présenter comme une monnaie, le convertir en récompenses nouvelles ou créer une notation à trois étoiles\. Une victoire en entraînement ne rapporte aucune des deux ressources, mais les règles de vies, d’outils et de prolongation continuent de s’appliquer\.
+
+## 4\. Points constatés qui orientent le travail
+
+Dans la version de référence :
+
+1. `BoardScene` anime les échanges et dessine des effets par vague, mais reconstruit les pièces directement dans l’état final après la séquence\. Les déplacements de gravité et les créations intermédiaires ne sont pas véritablement montrés\.
+2. Les compteurs du HUD suivent la fin de toute la séquence plutôt que chaque événement visible\.
+3. La boucle Phaser est explicitement limitée à trente images par seconde\. Ce réglage n’est pas une mesure de la capacité des appareils\.
+4. Les deux outils utilisent des blocs assez longs, avec plusieurs lignes de texte\. Le bouton d’annulation du ciblage est petit\.
+5. Le layout réserve des hauteurs fixes et force une hauteur disponible minimale de 240 px ; ce principe peut provoquer un chevauchement en paysage court\.
+6. Le clavier global confond navigation et sélection\. La protection des entrées derrière une modale est incomplète\.
+7. Pendant un contrôle réel du niveau 2, Tab depuis le bouton Pause a placé le focus sur la pelle derrière la fenêtre de pause\.
+8. La sélection puis l’annulation de la pelle conservent correctement le stock\. Préserve cette propriété\.
+
+Priorise la causalité du jeu, le contrôle du geste et la lisibilité\. Les effets décoratifs viennent soutenir ces améliorations\.
+
+## 5\. Direction artistique
+
+Direction : **un plateau tactile dans un jardin peint**\.
+
+Le jeu doit évoquer des petits objets naturels agréables à manipuler : feuille, baie, goutte, fleur, graine\. Les formes sont stylisées, expressives et lisibles à petite taille\. Les pièces peuvent avoir du volume et un reflet doux, avec une lumière cohérente venant du haut gauche\.
+
+Conserve la chaleur du bois et l’ambiance du fond existant\. Calme les détails, le contraste et la saturation dans la zone qui entoure immédiatement le plateau et le HUD\. Privilégie un voile ou une version simplifiée de l’image à un flou plein écran coûteux animé en permanence\.
+
+Palette de départ proposée, à ajuster et vérifier au rendu :
+
+|Rôle               |Couleur indicative|
+|-------------------|------------------|
+|Encre principale   |`#233C2A`         |
+|Action principale  |`#246A43`         |
+|Ivoire des surfaces|`#FFF8E8`         |
+|Cases claires      |`#F3F0DC`         |
+|Cases alternées    |`#E5E8CF`         |
+|Bois chaleureux    |`#A56B35`         |
+|Ombre du bois      |`#6B411B`         |
+|Récompense et miel |`#F4BB42`         |
+|Eau et accent frais|`#4CAEC4`         |
+|Alerte calme       |`#B94632`         |
+
+Ces couleurs ne constituent pas une certification de contraste : mesurer les associations réelles, y compris les dégradés et les états sélectionnés\.
+
+Utilise une famille de caractères lisible, aux formes amicales, déjà disponible dans le projet si elle convient\. Réserve les caractères décoratifs aux titres courts\. Les chiffres des coups et objectifs sont stables en largeur\. Le texte utile n’est jamais incorporé dans un sprite ou un fond\.
+
+Un écran calme contient peu d’éléments qui bougent\. Les effets lumineux sont réservés aux actions et aux événements qui méritent l’attention\.
+
+## 6\. Composition de l’écran de jeu
+
+Hiérarchie : **plateau → objectifs et coups → outils → décor**\.
+
+### Portrait
+
+- En haut à gauche : Pause, avec une zone tactile généreuse\.
+- Au centre : objectifs restants, illustrés exactement comme leurs équivalents sur la grille\.
+- À droite : nombre de coups, particulièrement lisible\.
+- Le niveau et son titre restent secondaires ; ils peuvent se compacter pour préserver trois objectifs\.
+- Une jauge de Floraison compacte, liée à sa sphère, complète l’ensemble\.
+- Le plateau occupe la plus grande largeur compatible avec son cadre et les marges\.
+- En bas : Pelle et Brise, chacun avec une illustration, un nom court et son stock\.
+- Une seule zone d’instruction contextuelle réservée dans le layout, sans recouvrir une rangée\.
+
+Les vies, les pièces, les étoiles et les informations du chapitre sont affichées aux endroits où elles servent une décision : préparation, pause, prolongation ou victoire\. Leur présence permanente sur le plateau est inutile\.
+
+### Surfaces et cibles
+
+Vise 44 à 48 pixels CSS pour les boutons courants de cette application web, et 56 à 64 px environ pour les outils principaux lorsque l’espace le permet\. Il s’agit d’un choix de confort pour BIODEX\. Les 44 points des recommandations iOS et les pixels CSS du Web sont des unités différentes\.
+
+La grille de huit colonnes impose des cases parfois plus petites sur les téléphones étroits\. Utilise toute la case comme zone de contact, sans zones invisibles qui se chevauchent entre voisines\. Un pictogramme plus petit ne doit pas réduire sa cible\.
+
+Le cadre du plateau est fin : environ 8 px par côté comme point de départ\. Le damier est discret\. Les cases ne ressemblent pas à soixante\-quatre cartes d’interface séparées par de grosses ombres\.
+
+### Calcul du layout
+
+Partage une mesure réelle entre le HUD React et Phaser\. La grille se calcule à partir de la largeur et de la hauteur restantes après les zones sûres, les commandes, les espaces réservés et le cadre\. Un `ResizeObserver`, les dimensions du conteneur et les changements de viewport peuvent servir cette mesure\.
+
+La dimension de case est le minimum des deux contraintes disponibles, divisées par le nombre de colonnes et de lignes\. Aucun minimum arbitraire ne doit agrandir le plateau au\-delà de la hauteur restante\. Les réserves de HUD restent stables pendant une partie pour éviter les sauts de grille lorsqu’un conseil apparaît\.
+
+Ordres de grandeur proposés pour une grille 8×8 en portrait, à adapter aux zones sûres réellement disponibles :
+
+|Viewport CSS|Côté de grille visé|Côté de case indicatif|
+|------------|------------------:|---------------------:|
+|320×568     |Environ 288 px     |36 px                 |
+|375×667     |Environ 336 px     |42 px                 |
+|390×844     |Environ 352 px     |44 px                 |
+|414×896     |Environ 376 px     |47 px                 |
+
+Ce sont des cibles de conception, pas des résultats mesurés\. Conserve une marge extérieure après le cadre\. Les sorties de capsules doivent rester visibles sous la dernière ligne\.
+
+### Paysage, tablette et ordinateur
+
+Sur les petites hauteurs en paysage, adopte une composition avec les objectifs et commandes de pause à gauche, le plateau au centre et les outils à droite\. La Floraison rejoint la colonne disponible\. Une grille de l’ordre de 312 px est une piste pour 667×375, à vérifier avec les marges et les zones sûres\.
+
+Sur ordinateur et tablette, plafonne la taille des pièces pour éviter une interface démesurée\. Le décor peut occuper l’espace latéral ; les actions restent près du plateau\. Les survols et le focus enrichissent la compréhension sans devenir indispensables au toucher\.
+
+## 7\. Pièces, obstacles et bonus
+
+### Cinq signatures visuelles
+
+|Élément|Signature                                |
+|-------|-----------------------------------------|
+|Feuille|Pointe et diagonale, nervure visible     |
+|Baie   |Petite grappe arrondie rouge             |
+|Goutte |Pointe haute, base ronde, bleu clair     |
+|Fleur  |Pétales distincts, violet, cœur contrasté|
+|Graine |Forme allongée double, dorée             |
+
+Normalise la taille visible de la silhouette, pas seulement la taille du fichier\. Vise environ 76 à 84 % de la case pour le corps principal, avec des marges suffisantes pour la sélection et les obstacles\. La forme reste reconnaissable à la taille réelle, sans sa couleur et sans effet brillant\.
+
+Utilise une source graphique commune ou un contrat de formes partagé pour les icônes du HUD, les pièces Phaser et les tutoriels\. Une grosse différence d’aspect entre l’objectif et l’objet à collecter nuit à la compréhension\.
+
+### Obstacles
+
+- Cagette simple et renforcée : différence structurelle, par exemple une seconde traverse\. Le passage de deux couches à une doit être visible\.
+- Corde : elle signale l’immobilisation tout en laissant voir la pièce\.
+- Capsule : forme différente de la graine normale ; sa sortie doit être mise en scène, pas assimilée à une destruction\.
+- Case absente : distinction claire avec une case active vide en cours de remplissage\.
+
+### Bonus
+
+Conserve les règles du moteur : Éclat, Bourrasque, Tourbillon, Tempête et sphère multicolore\. Donne\-leur des silhouettes distinctes, lisibles sans nom\. Le vocabulaire visuel du vent, de la floraison et des graines reste cohérent avec BIODEX\.
+
+Les portées de zone sont celles du moteur\. Une onde décorative peut être ronde, mais les cases touchées doivent brièvement montrer l’aire exacte\. La prévisualisation ne doit pas promettre un cercle si l’effet réel concerne un carré de cellules\.
+
+Le premier tutoriel d’un bonus indique sa cause et son effet\. Les détails restent consultables ensuite depuis l’aide du niveau\.
+
+## 8\. Contrat tactile, souris et clavier
+
+### Échanges ordinaires
+
+Deux modes de base coexistent : glisser une pièce vers une voisine, ou toucher une pièce puis une voisine\.
+
+|Action                                |Résultat attendu                                            |
+|--------------------------------------|------------------------------------------------------------|
+|Appui sur une pièce normale           |Retour de pression immédiatement perceptible                |
+|Toucher une pièce                     |Sélection visible ; aucun coup dépensé                      |
+|Toucher de nouveau la même pièce      |Désélection                                                 |
+|Toucher une pièce éloignée            |Déplacement de la sélection                                 |
+|Toucher une voisine après sélection   |Tentative d’échange                                         |
+|Glissement orthogonal suffisamment net|Un échange vers un seul voisin                              |
+|Geste diagonal encore ambigu          |Attendre une intention claire ; ne pas choisir prématurément|
+|Annulation avant engagement           |Aucun échange, outil ou bonus consommé                      |
+|Échange refusé par le moteur          |Retour bref ; compteur inchangé                             |
+
+Le seuil de geste dépend de la taille de case et de l’appareil\. Commence autour de 12 à 18 px sur téléphone, puis ajuste à l’essai\. Verrouille l’axe après reconnaissance\. Une seule action est permise par pointeur engagé\.
+
+Traite `pointercancel`, relâchement hors canvas, perte de capture, changement d’onglet, second doigt et rotation\. Un relâchement hors plateau ne doit jamais être converti automatiquement en toucher de la case d’origine\. Une action déjà validée reste une action ; une annulation antérieure ne doit rien débiter\.
+
+Pendant une résolution, le plateau indique qu’il évolue\. Les gestes supplémentaires ne sont pas mis en file pour jouer plus tard sur une grille différente\. Le contrôle revient dès la stabilisation utile, sans attendre la fin d’une particule décorative\.
+
+### Bonus : règles d’interaction explicites
+
+En mode rapide, le toucher direct d’un bonus de zone peut conserver son activation immédiate\. Si une pièce voisine est déjà sélectionnée dans un échange par deux touchers, la seconde cible termine cet échange\. Une sélection éloignée est effacée avant une activation directe afin d’éviter des comportements différents selon un ancien geste oublié\.
+
+Prévois un mode « Sélection par touchers » dans les commandes pour que tous les échanges et toutes les combinaisons, y compris bonus\+bonus, soient possibles sans glissement\. Dans ce mode : premier toucher sélectionne, toucher d’une voisine échange, un contrôle explicite « Activer » permet de déclencher le bonus sélectionné\. Ce contrôle reste dans la zone contextuelle et possède une cible de taille normale\. Cette alternative sert aussi les technologies d’assistance\.
+
+Pour la sphère, privilégie la sélection puis l’échange avec une couleur voisine\. Si l’activation directe sur la couleur dominante est conservée, son action doit être explicitement nommée et prévisualisée ; un toucher ambigu ne doit pas choisir silencieusement une couleur à la place du joueur\.
+
+### Clavier
+
+- Les flèches déplacent seulement le focus sur la grille\.
+- Entrée ou Espace sélectionne, puis valide la cible voisine\.
+- Échap annule d’abord l’outil ou la sélection ; sans sélection, il peut ouvrir la pause\.
+- Le focus clavier et la sélection d’échange ont deux apparences distinctes\.
+- Le clavier de la grille s’active uniquement quand la grille possède le focus et que le jeu est disponible\.
+- Un bouton, champ ou dialogue extérieur ne peut pas déclencher une action de plateau\.
+- Les commandes de la pelle et des bonus sont équivalentes entre les modalités\.
+
+## 9\. Faire réellement vivre les cascades
+
+C’est le premier chantier de sensation de jeu\.
+
+Pour chaque action acceptée, montrer la suite causale :
+
+1. Les deux pièces se déplacent si l’action est un échange\.
+2. L’alignement concerné devient brièvement perceptible\.
+3. Les pièces retirées disparaissent effectivement\.
+4. Les obstacles évoluent et le bonus éventuel apparaît à son vrai emplacement\.
+5. Les pièces conservées tombent dans leurs nouvelles cases\.
+6. Les nouvelles pièces arrivent par les entrées autorisées\.
+7. L’alignement suivant se résout seulement après l’arrivée des pièces qui le produisent\.
+8. Le plateau stable redevient interactif\.
+
+Utilise les événements réels : `cleared`, `damagedCrates`, `cutRopes`, `createdBonuses`, `gravityMoves`, `collectedCapsules`, explosions et mélanges\. Les mouvements diagonaux autorisés par le moteur doivent aussi être représentés\.
+
+Indexe les sprites par `pieceId` stable, avec une correspondance distincte des cases\. Une pièce qui tombe conserve son identité\. Évite la destruction/recréation globale à chaque coup\.
+
+Le résultat final ne contient pas forcément une pièce apparue puis supprimée dans une cascade intermédiaire\. Enrichis proprement le contrat de présentation : données complètes des apparitions, ou instantané après chaque vague\. La scène doit disposer de toute l’information nécessaire ; elle ne devine pas une couleur depuis le plateau final\.
+
+La projection visuelle à la fin de la séquence doit correspondre exactement à l’état du moteur\. La capacité à rejouer les événements ne doit pas changer le tirage aléatoire ni les règles\.
+
+## 10\. Synchronisation, sauvegarde et interruptions
+
+Sépare l’état logique autoritatif de l’état présenté pendant une animation\.
+
+À l’acceptation d’une action valide, le moteur produit un résultat déterministe\. Enregistre une seule transaction comprenant le plateau stable résultant, le coup, le stock d’outil concerné et les éléments de progression\. Anime ensuite la présentation de cette transaction\.
+
+Le compteur de coups réagit dès l’acceptation\. Les objectifs et la charge présentés suivent leurs événements visuels\. L’interface de victoire ou d’épuisement des coups attend la résolution complète ; son apparition ne dépend pas d’un délai arbitraire\.
+
+Chaque tentative et chaque résolution possèdent un identifiant\. Un callback d’animation vérifie qu’il appartient encore au contexte actif\. Un changement de niveau, un abandon ou une réinitialisation annule les anciens tweens et termine proprement les promesses, sans pouvoir modifier une nouvelle partie\.
+
+Préserve l’idempotence des récompenses et de la perte de vie\. Si la page est rechargée pendant une animation, la reprise retrouve le résultat logique sauvegardé à une frontière stable\. Les gains sont finalisés une seule fois par la logique existante\.
+
+Pour la pause demandée pendant une cascade, termine rapidement la présentation jusqu’à une frontière stable puis ouvre la pause\. La demande reçoit immédiatement un retour visible\. Cette stratégie doit être la même pour les outils et les bonus\. Une interruption système conserve l’état logique déjà enregistré\.
+
+## 11\. Rythme et retours sensoriels
+
+Valeurs de départ proposées pour le réglage visuel, à ajuster sur les appareils de test\. Ce ne sont pas des normes universelles\.
+
+|Événement                      |Durée indicative                                        |
+|-------------------------------|-------------------------------------------------------:|
+|Retour de pression             |Visible dès la première image possible, cible sous 50 ms|
+|Échange valide                 |120–170 ms                                              |
+|Aller-retour d’échange refusé  |160–200 ms au total                                     |
+|Disparition d’un alignement    |80–140 ms                                               |
+|Chute suivant la distance      |120–280 ms                                              |
+|Création d’un bonus            |160–220 ms                                              |
+|Impact d’un bonus              |160–240 ms                                              |
+|Validation d’un objectif       |180–250 ms                                              |
+|Entrée d’un panneau de résultat|180–240 ms                                              |
+
+Les animations indépendantes d’une vague se jouent ensemble\. Évite une attente par case\. Une cascade importante peut durer davantage, mais le joueur doit toujours comprendre ce qui se passe\.
+
+Fais varier la réponse suivant l’événement : retour doux pour un refus, claquement léger pour une cagette, éclat bref pour un bonus, petit trajet groupé vers le bon objectif\. Une pluie de particules ne doit pas masquer les nouveaux alignements\.
+
+Un multiplicateur visuel n’est affiché que s’il correspond à une règle réelle\. « Belle cascade \! » peut célébrer un enchaînement sans inventer des gains supplémentaires\.
+
+Le son enrichit la lecture, tout doit rester compréhensible en silence\. Utilise des effets courts originaux cohérents avec les sons disponibles\. Limite leur accumulation lors d’une longue cascade et respecte le réglage existant\. L’audio s’initialise après un geste autorisé par le navigateur et se suspend lorsque la page est inactive\.
+
+L’haptique est une amélioration facultative : elle dépend des capacités réellement disponibles\. Prévois détection et désactivation, et évite toute promesse de vibration identique dans tous les navigateurs mobiles\.
+
+## 12\. Outils et prévisualisations
+
+### Pelle
+
+Première activation : l’outil devient visiblement sélectionné et la zone contextuelle indique « Choisis une case · 1 pelle, aucun coup »\. Une commande « Annuler » suffisamment grande est disponible au même endroit\.
+
+La cible sous le pointeur ou au focus est mise en évidence\. Les capsules et les autres cibles interdites sont distinguées\. Évite soixante\-quatre gros contours lumineux simultanés\.
+
+Un clic valide applique la règle du moteur et retire exactement une pelle\. Annuler, viser une capsule ou interrompre le geste avant validation conserve le stock\. Sur un bonus, le retour indique qu’il va être activé : la pelle ne promet pas que l’effet total restera limité à une case\.
+
+### Brise
+
+L’outil est limité en quantité\. À sa sélection, utilise une confirmation intégrée au dock : « Mélanger — 1 brise », « Aucun coup », avec Mélanger et Annuler\. Cette confirmation n’ouvre pas une grande modale\.
+
+Après validation, représente le déplacement réel des pièces concernées ; les obstacles et capsules conservés restent fixes\. L’outil est retiré uniquement si le mélange s’applique\. Un échec du mélange conserve les ressources et explique la situation\.
+
+Le mélange automatique faute de coup légal est distinct et gratuit\. Il est annoncé brièvement\. La recherche d’un plateau valable reste bornée et un échec ne doit pas être caché par une animation prétendant réussir\.
+
+### Stocks et portée
+
+À zéro, montre le stock nul et une explication disponible\. La version actuelle ne possède pas de boutique d’outils : l’interface doit refléter cette limite\.
+
+Toute prévisualisation de portée est obtenue par une fonction pure ou une copie isolée de l’état\. Consulter une aide ne doit pas avancer le générateur aléatoire, consommer une ressource ou modifier le plateau\.
+
+## 13\. Apprendre en jouant
+
+Conserve le lancement rapide depuis Jouer\. Sur la grille déjà visible, une courte introduction présente le vrai niveau, ses objectifs et son budget de coups\. Le premier geste peut la faire disparaître ; elle ne crée pas une deuxième validation obligatoire à chaque partie\.
+
+Une nouvelle mécanique introduit une seule règle à la fois, au moment où elle devient utile : échange, bonus, cagette, corde, capsule et Floraison\. Utilise un élément réellement présent sur le plateau et un mouvement légal fourni par le moteur\.
+
+Le guide peut suggérer un geste sans verrouiller arbitrairement tous les autres\. Le joueur peut le passer et le retrouver dans l’aide\. L’apprentissage ne doit pas forcer la consommation d’un outil limité\.
+
+Les textes sont courts et concrets :
+
+- « Échange deux voisines pour en aligner trois\. »
+- « Un alignement à côté abîme la cagette\. »
+- « La corde retient la pièce\. Elle peut encore participer à un alignement\. »
+- « Fais descendre la capsule jusqu’à une sortie\. »
+- « Les bonus chargent la Floraison\. »
+
+Un indice de mouvement peut apparaître après environ huit secondes d’inactivité sur une grille stable\. Il montre un coup légal, pas prétendument optimal\. Il s’arrête au premier geste et ne se déclenche pas pendant un ciblage, une sélection, une cascade, une pause ou un onglet caché\. Une préférence permet de désactiver les indices automatiques\.
+
+## 14\. Pause, focus et retour au jardin
+
+La pause bloque toutes les entrées de jeu : événements Phaser, clavier global, ciblage, raccourcis et callbacks d’actions devenus périmés\.
+
+À l’ouverture : le focus va sur Reprendre ; Tab reste dans le dialogue ; le reste de l’interface est inerte\. À la fermeture : le focus revient à l’élément pertinent\. Échap reprend la partie, sans abandon implicite\.
+
+Les coûts sont visibles au point de décision :
+
+- « Reprendre » : action principale\.
+- « Recommencer — 1 vie » après un coup valide\.
+- « Retour au jardin — 1 vie » si ce bouton abandonne effectivement la tentative\.
+- Avant tout coup valide : « Sans perdre de vie »\.
+
+Nomme les actions selon leur comportement réel\. Un bouton qui abandonne la tentative ne s’appelle pas « Sauvegarder et quitter »\. Conserve le mécanisme de reprise automatique lors d’une fermeture ou d’une interruption de la page\.
+
+Les petits écrans peuvent faire défiler le contenu d’un dialogue, mais son action principale et sa fermeture restent accessibles\. Le texte ne doit pas être rapetissé pour éviter de réfléchir au layout\.
+
+## 15\. Plus de coups et vie épuisée
+
+La dernière cascade se termine avant la décision\. Si elle remplit le dernier objectif, la victoire gagne toujours la priorité, même avec zéro coup restant\.
+
+L’écran « Plus de coups » montre les objectifs encore incomplets\. Si la prolongation est disponible :
+
+> Continuer — +5 coups  
+> 100 pièces · Tu en as 250
+
+Affiche le prix et le solde ensemble\. Si le solde est insuffisant, dis pourquoi : « 50 / 100 pièces disponibles »\. Si la prolongation a déjà servi, indique qu’elle a été utilisée pour cette tentative\.
+
+Recommencer et Retour au jardin affichent leur coût en vie\. Un bouton indisponible ne doit pas être le seul moyen de comprendre une restriction\. Évite les alarmes continues, les comptes à rebours fictifs et les messages qui font croire à une perte autre que celle du moteur\.
+
+À zéro vie, présente le délai réel de régénération et l’action de recharge explicitement marquée « démo »\. Les règles d’entraînement ne permettent pas de regagner des pièces : n’en fais pas une solution suggérée à une prolongation trop chère\.
+
+## 16\. Victoire et continuité vers le vivant
+
+La victoire donne d’abord le sentiment d’avoir réussi : objectifs cochés, une grande étoile, récompenses exactes\. L’animation est courte et accélérable\. Sa durée ne décide pas de la validité de la transaction\.
+
+Première victoire : « \+1 étoile » et « \+50 pièces »\. Entraînement : indiquer clairement que la récompense a déjà été obtenue\. Les trois étoiles de performance, coffres, bonus de série et gains fictifs ne font pas partie de cette refonte\.
+
+Mémorise le travail visé quand le joueur lance un niveau depuis une tâche qui demande des étoiles\. C’est un contexte d’interface, sans modification de son coût ou de ses conditions\.
+
+Choisis ensuite l’action principale :
+
+|Situation                     |Action proposée                                    |
+|------------------------------|---------------------------------------------------|
+|Travail visé devenu finançable|Aménager [nom court]                               |
+|Autre travail finançable      |Aménager mon jardin                                |
+|Encore des étoiles nécessaires|Niveau suivant, avec la progression vers le travail|
+|Récolte du chapitre disponible|Préparer mon premier miel                          |
+|Chapitre complètement terminé |Retrouver mon jardin                               |
+
+Le bouton Aménager ouvre l’aperçu ou la tâche concernée\. L’étoile n’est dépensée qu’après l’action d’aménagement affichant son coût\. Une petite vignette de la tâche peut donner du sens au gain ; elle n’annonce pas un résultat déjà appliqué\.
+
+Exemple : le joueur possède une étoile et vise une prairie à deux étoiles\. Après sa victoire, l’écran indique que la prairie est maintenant accessible\. Un bouton le conduit directement au choix de la prairie\. Il garde la liberté de choisir un autre travail\.
+
+Après les vingt niveaux, le bouton du jardin devient Rejouer ou Choisir un niveau selon le contexte\. Il ne promet pas un niveau suivant inexistant\. La fin du chapitre attend toujours le vrai premier pot de miel\.
+
+## 17\. Accessibilité intégrée
+
+L’accessibilité fait partie du comportement, pas seulement des attributs ajoutés aux boutons\.
+
+- Chaque pièce est identifiable par sa silhouette en plus de sa couleur\. Vérifie le rendu à la taille réelle et en niveaux de gris ; complète par des simulations de déficiences de perception des couleurs si les outils sont disponibles\.
+- Mesure un contraste d’au moins 4,5:1 pour les textes courants et 3:1 pour les textes réellement grands\. Les indices visuels indispensables et états de contrôle visent 3:1 contre leur environnement\.
+- Les informations importantes restent compréhensibles sans son, sans vibration et en mode de mouvement réduit\.
+- Initialise le mouvement réduit à partir de la préférence système lorsqu’aucun choix explicite n’a été enregistré\. La préférence doit affecter Phaser autant que le CSS\.
+- Le mode réduit supprime secousses, zooms, rotations et mouvements décoratifs\. Une transition brève de suppression et de remplacement conserve la compréhension du résultat\.
+- Les explications et dialogues restent lisibles avec du texte agrandi\. Le plateau spatial peut nécessiter un traitement spécifique ; indique honnêtement ce qui a été testé\.
+- Une alternative par touchers permet les actions qui utilisent un glissement, y compris les combinaisons de bonus\.
+- Une grille sémantique ou une représentation équivalente expose les cellules, pièces, obstacles et sorties aux technologies d’assistance\. Un simple `aria-label` sur le canvas ne remplace pas cette représentation\.
+- Utilise un seul point d’entrée Tab pour la grille, puis une navigation interne cohérente\. Évite soixante\-quatre arrêts Tab successifs\.
+- Les annonces regroupent le résultat d’un coup : « 3 gouttes collectées, 12 restantes, 17 coups »\. Elles ne récitent pas chaque particule ou chaque image\.
+- La fermeture des dialogues restitue le focus et annule les raccourcis devenus invalides\.
+
+La conformité complète ne peut pas être proclamée après une capture d’écran ou quelques attributs ARIA\. Sépare les propriétés implémentées des essais clavier, lecteur d’écran et appareils réellement réalisés\.
+
+## 18\. Fluidité, chargement et autonomie
+
+Vise une animation à soixante images par seconde sur les appareils capables\. Mesure la charge avant de choisir le compromis ; le plafond actuel à trente ne doit pas être confondu avec une limitation matérielle\.
+
+Optimise les causes utiles : réutilisation des sprites, atlas adaptés, particules bornées, dessins statiques mis en cache et absence de reconstruction complète du plateau à chaque coup\. Évite une mise à jour React à chaque image de Phaser\.
+
+Un niveau de qualité plus léger peut réduire les particules et les détails de fond\. Il conserve les événements nécessaires à la compréhension, la taille des commandes et le même résultat de moteur\.
+
+Le rendu et l’audio se suspendent lorsque l’onglet est caché\. Les temporisations de vie restent fondées sur le temps réel sauvegardé, indépendamment de la fréquence de rendu\.
+
+Au chargement, réserve le layout et affiche une progression réelle si elle est disponible\. Prévois un message et une action de reprise si une ressource manque\. Une promesse de jeu hors ligne ne doit apparaître que si le chargement, les assets et le stockage ont été effectivement conçus et testés pour cela\.
+
+L’alerte de sauvegarde existante et son export restent accessibles depuis une fin de partie ou une pause\. Une difficulté de stockage ne doit pas être cachée par le panneau de victoire\.
+
+## 19\. Plan de réalisation
+
+### Lot A — Contrôle et causalité
+
+Implémente d’abord le rendu des vraies vagues, les identités de pièces, la synchronisation du HUD et la frontière logique de sauvegarde\. Corrige les interruptions, les gestes annulés et les entrées derrière les dialogues\.
+
+### Lot B — Composition et langage graphique
+
+Recompose le HUD et les outils, partage les mesures de layout avec Phaser, soigne les textures et les signatures visuelles\. Vérifie portrait et paysage avant de densifier les effets\.
+
+### Lot C — Apprentissage et progression
+
+Ajoute les explications contextuelles, les indices contrôlables, les coûts explicites et le retour au travail visé\. Traite l’entraînement et la fin des vingt niveaux\.
+
+### Lot D — Réglage et vérification
+
+Ajuste les durées, vérifie les modes de contrôle et de mouvement, mesure la fluidité, puis teste les états difficiles\. Termine les incréments autorisés sans demander une validation à chaque détail courant\. Ne présente pas une simple feuille de route comme le résultat livré\.
+
+## 20\. Matrice d’acceptation
+
+Les vingt\-huit tests existants sont le socle à préserver\. Ajoute des tests ciblés sur les nouveaux comportements et leurs invariants, plutôt que des tests qui recopient les classes CSS ou l’implémentation\.
+
+### Logique et représentation
+
+1. Un échange refusé conserve coups, ressources et plateau\.
+2. Les sprites intermédiaires correspondent à chaque vague ; la dernière projection correspond exactement au résultat du moteur\.
+3. Une pièce apparue puis supprimée dans la même action est représentée avec son vrai type\.
+4. Corde, cagette renforcée, capsule et bonus suivent leurs événements exacts\.
+5. Les zones de bonus affichées correspondent aux cellules affectées\.
+6. Le dernier coup victorieux ne passe jamais par Plus de coups\.
+7. Un mélange manuel consomme une brise une fois ; le mélange automatique n’en consomme aucune\.
+8. Une cible de pelle interdite et une annulation ne retirent rien\.
+
+### Interactions et interruptions
+
+9. Un seul pointeur déclenche au maximum une action par geste\.
+10. Un geste annulé ou sorti avant engagement ne devient pas un toucher sur l’origine\.
+11. Les flèches seules déplacent le focus sans jouer\.
+12. Toutes les combinaisons restent réalisables sans glissement dans le mode prévu\.
+13. Pause et réglages bloquent aussi les raccourcis du plateau ; Tab reste dans la fenêtre active\.
+14. Un double clic ne double ni coup, ni dépense, ni récompense\.
+15. Recharger pendant une cascade retrouve un état stable cohérent\.
+16. Changer de scène pendant une animation n’autorise aucun ancien callback à modifier la nouvelle tentative\.
+17. Rotation, redimensionnement, retour après verrouillage et changement d’onglet conservent la partie\.
+
+### Économie et parcours
+
+18. Première victoire : \+1 étoile et \+50 pièces une seule fois ; entraînement : zéro nouvelle récompense\.
+19. Avec exactement 100 pièces, la prolongation ajoute cinq coups et retire 100 pièces ; une deuxième prolongation est impossible\.
+20. Avec 99 pièces, l’indisponibilité est expliquée\.
+21. Abandon avant un coup valide : aucune vie ; après un coup valide : exactement une vie\.
+22. Le travail visé avant le niveau est accessible en une action depuis la victoire lorsqu’il est finançable\.
+23. Aucune étoile n’est dépensée avant la confirmation d’aménagement\.
+24. La fin du chapitre attend toujours le pot effectivement créé\.
+
+### Présentation et confort
+
+25. Vérifie au moins 320×568, 375×667, 390×844, 414×896, 667×375 paysage, 844×390 paysage, une tablette et un ordinateur\.
+26. Contrôle un niveau à trois objectifs et un niveau à capsules : aucune rangée ni sortie masquée\.
+27. Les panneaux de fin, les messages d’outils et les zones sûres ne déplacent pas brutalement la grille\.
+28. Les cinq pièces et les différents obstacles restent identifiables sans la seule couleur\.
+29. Avec le son coupé et les mouvements réduits, le résultat de chaque action reste compréhensible\.
+30. Les contrastes, la navigation clavier et les dialogues sont vérifiés séparément des captures\.
+31. Mesure la fluidité dans une cascade représentative et rapporte les appareils ou environnements utilisés\.
+32. Teste le chargement incomplet et l’erreur de stockage sans effacer une progression valide\.
+
+## 21\. Essai humain à préparer
+
+Prépare une séance de quinze à vingt minutes avec trois à cinq personnes, dont une peu habituée au match\-3\. Ces essais ne peuvent pas être remplacés par des comptes rendus inventés ou des tests de code\.
+
+Observe : compréhension spontanée de l’objectif, premier échange, distinction sélection/activation, compréhension d’une cascade, usage et annulation de la pelle, lecture du coût de prolongation, retour au travail financé\.
+
+Comme hypothèse de validation, souhaite que la majorité réalise un premier échange sans explication orale et puisse ensuite raconter ce qui vient de se passer\. Note les hésitations et les gestes non voulus\. Ajuste le seuil tactile et les durées à partir de ces observations\.
+
+La validation structurelle des niveaux ne prouve pas qu’ils sont tous gagnables dans le budget de coups ni correctement équilibrés\. Le parcours complet des vingt niveaux et les essais d’équilibrage restent une étape distincte\.
+
+## 22\. Livraison attendue
+
+Fournis :
+
+- Le mini\-jeu amélioré dans le projet et son aperçu fonctionnel\.
+- Un résumé court des changements qui affectent réellement le joueur\.
+- Les fichiers importants modifiés et la raison des éventuels ajustements du contrat d’événements\.
+- Les commandes exécutées, leurs résultats et les cas d’interaction vérifiés\.
+- Des vues du plateau normal, du ciblage d’outil, de la pause, de la victoire et de Plus de coups, en précisant les dimensions vérifiées\.
+- Les mesures de performance réalisées, sans présenter une cible comme un résultat obtenu\.
+- Les limites restantes : appareils non essayés, lecteur d’écran non testé, essais humains à organiser, éventuels niveaux non parcourus\.
+
+Le résultat doit permettre de ressentir la différence dès les premiers échanges, puis de comprendre comment l’étoile gagnée contribue au jardin\.
+
+---
+
+## Références de conception et preuves
+
+Sources consultées le 26 décembre 2026\. Les nombres de durée, de taille proposés pour BIODEX et les choix de parcours sont des recommandations de conception à essayer ; ils ne sont pas présentés comme une étude démontrant une UX universellement supérieure\.
+
+### Références primaires
+
+- Apple, **Designing for games** : interactions adaptées à la plateforme et accès rapide au jeu\. https://developer\.apple\.com/design/human\-interface\-guidelines/designing\-for\-games
+- Apple, **Game controls** : contrôle direct, position des commandes, zones sûres, états de pression\. https://developer\.apple\.com/design/human\-interface\-guidelines/game\-controls
+- W3C, **Target Size &#40;Minimum&#41;, WCAG 2\.2, 2\.5\.8** : minimum de 24×24 pixels CSS sous conditions et exceptions ; ce minimum ne constitue pas notre cible de confort pour les boutons principaux\. https://www\.w3\.org/WAI/WCAG22/Understanding/target\-size\-minimum\.html
+- W3C, **Dragging Movements, 2\.5\.7** : alternative par pointeur simple aux mouvements de glissement\. https://www\.w3\.org/WAI/WCAG22/Understanding/dragging\-movements\.html
+- W3C, **Contrast &#40;Minimum&#41;, 1\.4\.3** : contraste des textes\. https://www\.w3\.org/WAI/WCAG22/Understanding/contrast\-minimum\.html
+- W3C, **Non\-text Contrast, 1\.4\.11** : indices graphiques nécessaires et états\. https://www\.w3\.org/WAI/WCAG22/Understanding/non\-text\-contrast\.html
+- W3C, **Animation from Interactions, 2\.3\.3, niveau AAA** : possibilité de désactiver les mouvements non essentiels\. https://www\.w3\.org/WAI/WCAG22/Understanding/animation\-from\-interactions\.html
+- MDN, **Vibration API** : disponibilité limitée selon les navigateurs\. https://developer\.mozilla\.org/en\-US/docs/Web/API/Vibration\_API
+
+### Code de référence inspecté
+
+- Contrôleur et rendu du plateau : https://github\.com/krynskibartosz/Mtc\-game/blob/6ff052e9f2dd3fb84692bad873be407068d710a5/src/game/BoardScene\.ts
+- HUD du niveau : https://github\.com/krynskibartosz/Mtc\-game/blob/6ff052e9f2dd3fb84692bad873be407068d710a5/src/ui/LevelHud\.tsx
+- Configuration Phaser : https://github\.com/krynskibartosz/Mtc\-game/blob/6ff052e9f2dd3fb84692bad873be407068d710a5/src/game/PhaserHost\.tsx
+- Types et événements : https://github\.com/krynskibartosz/Mtc\-game/blob/6ff052e9f2dd3fb84692bad873be407068d710a5/src/core/types\.ts
+- Économie et progression : https://github\.com/krynskibartosz/Mtc\-game/blob/6ff052e9f2dd3fb84692bad873be407068d710a5/src/core/progression\.ts
+
+### Contrôle du site dans cette séance
+
+Version publique observée : https://untitled\-9173mtc\.ai\.studio/ — bundle `index-DkV4q2M6.js`\.
+
+|Étape                    |Observation                                                       |Évaluation limitée à ce contrôle                                       |
+|-------------------------|------------------------------------------------------------------|-----------------------------------------------------------------------|
+|1 — Reprendre le niveau 2|La grille est bien affichée avec 15 gouttes et 18 coups           |Reprise fonctionnelle dans ce cas                                      |
+|2 — Échange valide       |Le résultat passe à 12 gouttes et 17 coups                        |Résultat observé ; analyse des animations complétée par lecture du code|
+|3 — Pause                |Le panneau s’ouvre ; Tab peut atteindre la pelle derrière lui     |Focus à corriger                                                       |
+|4 — Pelle puis Annuler   |Le mode de ciblage s’affiche ; le stock reste à 5 après annulation|Annulation correcte, présentation à améliorer                          |
+
+Ce contrôle a été effectué sur un navigateur de bureau\. Les propositions de layout mobile de ce document restent à implémenter et vérifier aux dimensions indiquées\. Aucune modification du dépôt n’a été effectuée pendant la préparation de ce brief\.

@@ -1,0 +1,96 @@
+BIODEX — DIRECTION ARTISTIQUE V2
+Brief d’exécution pour Google AI Studio
+
+OBJECTIF
+
+Fais évoluer BIODEX vers une expérience de jardin chaleureuse, expressive et immédiatement compréhensible. Concentre cette intervention sur trois leviers : la composition du plateau, la cohérence artistique du monde et des espèces, puis une boucle signature intitulée « Le jardin répond ». Gardenscapes sert de repère pour la lisibilité et le plaisir tactile ; BIODEX affirme son identité par la biodiversité et les transformations du milieu. Recherche une qualité ambitieuse, sans prétendre qu’un expert, un jury ou un prix l’a déjà reconnue.
+
+1. ÉTABLIR LA VERSION DE RÉFÉRENCE
+
+Avant toute édition, identifie les sources qui correspondent réellement au déploiement actuel : projet AI Studio, révision, date de build et bundle chargé. Le contrôle récent a porté sur index-ddKtJGtK.js. GitHub main, dont la révision commence par 6ff052, semble antérieur au déploiement ; l’éditeur AI Studio signale des changements disponibles à pousser vers GitHub. Vérifie la correspondance exacte. Conserve une référence reproductible et signale tout écart. Évite d’écraser une version récente avec une ancienne branche.
+
+Le contrôle fourni rapporte un plateau crème/sauge lisible, un fond vert abstrait assez uniforme sur ordinateur et de grandes séparations entre HUD, plateau et outils. Un coup légal a été joué ; le focus de la pause est resté contenu. Aucun téléphone physique n’a été testé. Ces observations ont une portée limitée : elles ne constituent pas une recette complète.
+
+Les anciennes captures présentent des jardins peints et certaines espèces très simplifiées. Elles documentent une direction antérieure. La page blanche « Artifacts » est une galerie ; les planches à trois téléphones sont des maquettes illustratives. Compare ces références au rendu actuel avant de choisir ce qu’il faut conserver.
+
+2. PRÉSERVER LES ACQUIS
+
+Conserve React 19, TypeScript, Phaser en Canvas 2D, le moteur de jeu, les 20 niveaux, les 15 tâches représentant 20 étoiles, les 12 espèces, l’économie et la compatibilité des sauvegardes savev1. Garde les identifiants et les conditions de progression existants.
+
+La causalité des animations, le focus/inert, le clavier, les contrôles, la sauvegarde et le responsive sur huit viewports ont déjà fait l’objet d’une refonte. Réutilise ces acquis. Vérifie leurs régressions éventuelles uniquement là où cette intervention les touche. N’ajoute ni monnaie, ni niveau, ni attente artificielle. Les améliorations visuelles ne doivent modifier ni les probabilités ni les récompenses.
+
+3. PRIORITÉ A — COMPOSER LE PLATEAU
+
+Rapproche visuellement l’objectif, les coups restants, le plateau et les outils. Donne au plateau la place dominante et aux informations une proximité qui explique leur relation. Ajuste les espacements selon le viewport ; un écran large ne doit pas disperser ces éléments aux extrémités.
+
+Introduis un jardin reconnaissable autour de cette structure : quelques masses végétales, une lumière, une matière et un motif lié au lieu aménagé. Réserve les détails et les mouvements aux marges. La surface de lecture des pièces reste calme. Utilise le contraste et la composition pour créer de la profondeur, sans multiplier les cadres, badges, barres ou panneaux.
+
+Si plusieurs progressions apparaissent, distingue explicitement l’objectif qui termine le niveau de leurs fonctions secondaires. Rattache discrètement le niveau au travail choisi, sans faire entrer tout le carnet de travaux dans le HUD.
+
+Critères observables :
+- Objectif, coups et prochaine interaction se repèrent dans la même lecture.
+- Le jardin reste identifiable lorsque les animations sont arrêtées ; les pièces restent prioritaires.
+- Dans les viewports existants, les marges respirent sans isoler les outils ni masquer une information utile.
+
+4. PRIORITÉ B — UNIFIER LES ASSETS
+
+Établis une courte charte illustrée : palette, direction de lumière, ombres de contact, matière, traitement des contours et niveau de détail. Applique-la au monde, aux objets, aux espèces et au Biodex. Le Paon-du-jour très plat des anciennes captures est un point de comparaison utile : vérifie sa version actuelle avant de le remplacer.
+
+Prévois deux niveaux de détail compatibles. Les pièces utilisent des silhouettes simples et restent reconnaissables par leur forme, leur motif ou leur texture, au-delà de leur couleur. Les espèces et les habitats permettent une observation plus fine, tout en partageant les mêmes matières et la même lumière. Préserve les caractères permettant de reconnaître les espèces ; vérifie les informations biologiques déjà présentes si tu les reformules.
+
+Produis de vrais éléments séparés et réutilisables : objets sur transparence, végétation au premier plan, habitat avant/après, espèce, ombre et états nécessaires. Un beau fond ne remplace pas les objets interactifs. Documente les ancrages, l’échelle relative et les variantes utiles. Évite les textes intégrés aux images. Si certains assets manquent, identifie-les explicitement.
+
+Critères observables :
+- Une pièce reste identifiable en désaturation et à sa taille réelle de jeu.
+- Jardin, objet transformé et fiche d’espèce partagent une famille graphique reconnaissable.
+- L’habitat et son visiteur peuvent changer d’état indépendamment du fond.
+
+5. PRIORITÉ C — « LE JARDIN RÉPOND »
+
+Réalise la chaîne suivante en utilisant un travail, un niveau et une espèce déjà disponibles. Choisis une relation écologique cohérente avec les données existantes. Ne crée aucun déblocage supplémentaire pour faciliter la démonstration.
+
+Étape 1 — Intention de travaux. Montre le lieu et l’amélioration envisagée. Le joueur choisit de jouer pour progresser vers cette intention.
+Critères : le travail se nomme en une phrase concrète ; le lieu concerné et son état actuel sont visibles.
+
+Étape 2 — Victoire. La fin de partie confirme clairement le résultat et la récompense réellement obtenue. Elle propose un retour au travail concerné ou la poursuite du jeu.
+Critères : la récompense correspond à l’économie existante ; aucune étoile n’est dépensée par cette transition.
+
+Étape 3 — Confirmation du coût. Présente l’aménagement, son coût exact et le solde. Une action explicite confirme la dépense ; une autre permet de revenir. Cette confirmation peut rester intégrée à la présentation du travail.
+Critères : annuler conserve intégralement le solde ; confirmer applique une seule dépense et reste impossible si les fonds sont insuffisants.
+
+Étape 4 — Transformation. Après la confirmation, montre l’évolution au même endroit du jardin. L’avant et l’après doivent rester compréhensibles avec ou sans mouvement.
+Critères : la transformation correspond au travail payé ; une reprise de partie retrouve l’état acquis sans rejouer la dépense.
+
+Étape 5 — Rencontre optionnelle. Lorsqu’une rencontre est autorisée par la progression existante, un visiteur apparaît dans le milieu. Le joueur peut l’observer volontairement ou poursuivre.
+Critères : l’apparition seule ne valide aucune observation ; ignorer ou fermer la proposition ne bloque pas la suite.
+
+Étape 6 — Observation et Biodex. L’action volontaire prévue par le jeu permet d’enregistrer l’observation. Affiche le nom et un détail intéressant ; la fiche complète reste disponible ensuite. Aucun quiz obligatoire.
+Critères : aucun changement de statut sans action explicite ; le retour au jardin conserve la continuité et permet de rejouer simplement.
+
+6. DOSER LES EFFETS
+
+Conserve la causalité déjà mise en place. Un échange, une combinaison ordinaire, une cascade et une victoire doivent avoir des intensités différenciées. Réserve les effets les plus riches aux événements significatifs. La végétation et les visiteurs utilisent une cadence discrète ; ils ne sollicitent pas continuellement l’attention pendant une décision.
+
+Rends les paramètres ajustables et choisis-les par comparaison dans le jeu. N’invente aucun timing « scientifiquement optimal ». Les nouveaux effets respectent la préférence de mouvement réduit et transmettent aussi leur information dans un état statique. Ils ne prolongent pas artificiellement l’attente avant l’action suivante.
+
+7. POLIR UNE BOUCLE DE CINQ MINUTES
+
+Travaille d’abord une séquence représentative d’environ cinq minutes : intention, niveau, victoire, dépense volontaire, transformation, rencontre facultative. Cette durée sert de cible de démonstration ; elle n’impose aucune limite au joueur. Termine la composition, les assets et les transitions de cette séquence avant d’étendre la direction au reste des contenus.
+
+Compare l’original et la nouvelle version avec le même viewport, le même niveau et un état de sauvegarde équivalent. Capture les mêmes moments et sépare observations, hypothèses et préférences. Choisis des signaux utiles : objectif compris, action trouvée, conséquence comprise, désir de poursuivre. Ne confonds pas temps passé et satisfaction.
+
+Les tests automatisés couvrent seulement les risques introduits : dépense unique, annulation, persistance, absence de validation automatique et intégration des nouveaux états. Réutilise la couverture existante.
+
+Prépare une vérification sur téléphone physique et une courte session avec de vraies personnes : prise en main, lisibilité, toucher, compréhension du coût et observation facultative. Rapporte uniquement les essais réellement effectués, leurs conditions et leurs limites. Une émulation responsive ne vaut pas un test physique ; une inspection interne ne vaut pas un test utilisateur.
+
+8. LIVRAISON ET RÉFÉRENCES
+
+Livre l’amélioration dans le projet existant, la charte courte, les assets séparés, un comparatif avant/après et un bilan des critères observés. Indique la version utilisée, les fichiers modifiés et les vérifications restantes. Aucune publication ou modification de production n’est demandée par ce brief.
+
+Utilise ces références comme repères, en explicitant leur portée :
+- Android, qualité UX : cohérence, identité, hiérarchie et adaptation. https://developer.android.com/quality/user-experience
+- Google, recherche Material 3 Expressive : expressivité et perception ; résultats à contextualiser, sans imposer son style à BIODEX. https://design.google/library/expressive-material-design-google-research
+- Kao et al., CHI 2024 : feedback, réussite et lien perceptible entre action et résultat ; l’amplification seule ne garantit pas une meilleure expérience. https://people.csail.mit.edu/dkao/pdf/3613904.3642656.pdf
+- Apple Design Awards : références publiques de qualité d’interaction, de plaisir et de réalisation visuelle, sans promesse de distinction. https://developer.apple.com/design/awards/
+- Rodden, Hutchinson et Fu, CHI 2010, HEART : relier objectifs d’expérience et mesures. https://research.google.com/pubs/archive/36299.pdf
+  Notice officielle si le PDF est inaccessible : https://research.google/pubs/measuring-the-user-experience-on-a-large-scale-user-centered-metrics-for-web-applications/

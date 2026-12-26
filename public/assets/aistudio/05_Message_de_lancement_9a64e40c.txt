@@ -1,0 +1,11 @@
+Travaille maintenant dans le projet BIODEX actuellement ouvert. Je t’autorise à implémenter et à corriger la refonte dans l’aperçu. La publication en production reste à ma charge.
+
+Le dossier joint contient un brief d’exécution, une revue avec 12 sources primaires, 6 images existantes de BIODEX, une maquette à trois écrans, des consignes de production d’assets et 8 critères de recette. Lis 00_LIRE_AVANT_EXECUTION.md, puis applique 01_Prompt_execution_V2.txt. Les autres documents expliquent les références et les preuves attendues. Vérifie les fichiers réellement accessibles avant d’annoncer les avoir lus ; si une archive n’est pas lisible, les documents et images peuvent être joints séparément.
+
+La priorité est le plaisir simple de jouer : rapprocher objectifs, coups, plateau et outils ; donner au match-3 un décor de jardin lisible ; rendre les illustrations cohérentes ; puis relier concrètement tâche choisie → niveau → victoire → dépense volontaire → transformation → observation facultative. Le jeu doit fonctionner dans l’aperçu : une maquette seule ne suffit pas.
+
+Pars de ta version actuelle, qui contient déjà les corrections fonctionnelles et la refonte du match-3. Conserve React 19 + TypeScript + Phaser Canvas2D, les 20 niveaux, les 15 tâches pour 20 étoiles, les 12 espèces, l’économie exacte, les identifiants et les sauvegardes v1. Les JPG fournis viennent d’une copie plus ancienne du dépôt ; ils ne justifient aucun retour en arrière du code. Les chiffres dessinés sur la maquette ne remplacent pas les vraies données.
+
+Implémente d’abord une séquence représentative, puis applique la cohérence artistique aux contenus existants. Utilise des objets, espèces et états réellement séparés des fonds, sans texte intégré aux images. Préserve les gestes, le clavier, le focus, le mouvement réduit et la causalité des animations.
+
+Contrôle les huit critères, corrige les écarts constatés et livre des captures réelles avant/après ainsi que les résultats des vérifications exécutées. Signale les ressources manquantes et les essais non réalisés. Ne change ni l’économie ni le contenu pour faciliter la démonstration. Ne t’arrête pas à un plan si les outils permettent l’implémentation. Ne publie pas.

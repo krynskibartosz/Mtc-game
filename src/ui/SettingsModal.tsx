@@ -1,8 +1,24 @@
-import { useState } from 'react';
-import { X, Volume2, VolumeX, Sparkles, Download, Upload, Trash2, Heart, Info } from 'lucide-react';
+import { useRef, useState } from 'react';
+import {
+  X,
+  Volume2,
+  VolumeX,
+  Sparkles,
+  Download,
+  Upload,
+  Trash2,
+  Heart,
+  Info,
+  Hand,
+  Lightbulb,
+  Vibrate,
+  Gauge,
+} from 'lucide-react';
 import { GameProgress } from '../core/types';
 import { exportProgressJson } from '../persistence/storage';
 import { ASSET_MANIFEST } from '../data/assetManifest';
+import { haptics } from '../game/haptics';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface SettingsModalProps {
   progress: GameProgress;
@@ -10,6 +26,10 @@ interface SettingsModalProps {
   storageError?: string | null;
   onToggleSound: () => void;
   onToggleReducedMotion: () => void;
+  onToggleControlMode: () => void;
+  onToggleAutoHints: () => void;
+  onToggleHaptics: () => void;
+  onToggleLowGraphics: () => void;
   onRefillLivesDemo: () => void;
   onImportSave: (jsonText: string) => { ok: boolean; error?: string };
   onResetSave: () => void;
@@ -22,11 +42,18 @@ export function SettingsModal({
   storageError = null,
   onToggleSound,
   onToggleReducedMotion,
+  onToggleControlMode,
+  onToggleAutoHints,
+  onToggleHaptics,
+  onToggleLowGraphics,
   onRefillLivesDemo,
   onImportSave,
   onResetSave,
   onClose,
 }: SettingsModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef, onClose);
+
   const [showBackup, setShowBackup] = useState(initialShowBackup || Boolean(storageError));
   const [showManifest, setShowManifest] = useState(false);
   const [importText, setImportText] = useState(() =>
@@ -34,6 +61,8 @@ export function SettingsModal({
   );
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
+
+  const hapticsSupported = haptics.isSupported();
 
   const handleCopyExport = async () => {
     const json = exportProgressJson(progress);
@@ -61,6 +90,7 @@ export function SettingsModal({
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Réglages"
@@ -71,6 +101,7 @@ export function SettingsModal({
           <h2 className="font-display font-extrabold text-xl text-[#2D241B]">Réglages</h2>
           <button
             type="button"
+            data-autofocus="true"
             onClick={onClose}
             aria-label="Fermer les réglages"
             className="btn-game-cream w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer"
@@ -79,7 +110,30 @@ export function SettingsModal({
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-3">
+        <div className="flex-1 overflow-y-auto p-5 space-y-2.5">
+          {/* Control mode */}
+          <button
+            type="button"
+            data-testid="btn-settings-control-mode"
+            onClick={onToggleControlMode}
+            className="w-full p-3.5 rounded-2xl bg-[#FFFDF5] border-2 border-[#DFC496] flex items-center justify-between gap-2 text-left cursor-pointer"
+          >
+            <div className="flex items-start gap-2.5">
+              <Hand className="w-5 h-5 text-[#246A43] mt-0.5 shrink-0" />
+              <div>
+                <div className="font-bold text-sm text-[#2D241B]">Mode de contrôle du puzzle</div>
+                <div className="text-[11px] font-semibold text-[#6B421F]">
+                  {progress.settings.controlMode === 'quick'
+                    ? 'Glisser pour échanger, toucher pour activer un bonus.'
+                    : 'Toucher sélectionne toujours (combine 2 bonus sans glisser).'}
+                </div>
+              </div>
+            </div>
+            <span className="text-xs font-extrabold text-[#246A43] shrink-0">
+              {progress.settings.controlMode === 'quick' ? 'Rapide' : 'Touchers'}
+            </span>
+          </button>
+
           {/* Sound toggle */}
           <button
             type="button"
@@ -99,6 +153,21 @@ export function SettingsModal({
             </span>
           </button>
 
+          {/* Auto hints toggle */}
+          <button
+            type="button"
+            onClick={onToggleAutoHints}
+            className="w-full p-3.5 rounded-2xl bg-[#FFFDF5] border-2 border-[#DFC496] flex items-center justify-between cursor-pointer"
+          >
+            <span className="flex items-center gap-2.5 font-bold text-sm text-[#2D241B]">
+              <Lightbulb className="w-5 h-5 text-[#C57B14]" />
+              Indices automatiques (après 8 s)
+            </span>
+            <span className="text-xs font-extrabold text-[#246A43]">
+              {progress.settings.autoHintsEnabled ? 'Activés' : 'Désactivés'}
+            </span>
+          </button>
+
           {/* Reduced motion toggle */}
           <button
             type="button"
@@ -111,6 +180,39 @@ export function SettingsModal({
             </span>
             <span className="text-xs font-extrabold text-[#246A43]">
               {progress.settings.reducedMotion ? 'Activé' : 'Normal'}
+            </span>
+          </button>
+
+          {/* Low graphics quality */}
+          <button
+            type="button"
+            onClick={onToggleLowGraphics}
+            className="w-full p-3.5 rounded-2xl bg-[#FFFDF5] border-2 border-[#DFC496] flex items-center justify-between cursor-pointer"
+          >
+            <span className="flex items-center gap-2.5 font-bold text-sm text-[#2D241B]">
+              <Gauge className="w-5 h-5 text-[#2D7E87]" />
+              Effets visuels allégés
+            </span>
+            <span className="text-xs font-extrabold text-[#246A43]">
+              {progress.settings.lowGraphicsQuality ? 'Allégés' : 'Standard'}
+            </span>
+          </button>
+
+          {/* Haptics toggle (capability-detected) */}
+          <button
+            type="button"
+            disabled={!hapticsSupported}
+            onClick={onToggleHaptics}
+            className={`w-full p-3.5 rounded-2xl bg-[#FFFDF5] border-2 border-[#DFC496] flex items-center justify-between ${
+              hapticsSupported ? 'cursor-pointer' : 'opacity-65 cursor-not-allowed'
+            }`}
+          >
+            <span className="flex items-center gap-2.5 font-bold text-sm text-[#2D241B]">
+              <Vibrate className="w-5 h-5 text-[#6B421F]" />
+              Vibrations légères
+            </span>
+            <span className="text-xs font-extrabold text-[#246A43]">
+              {!hapticsSupported ? 'Indisponible' : progress.settings.hapticsEnabled ? 'Activées' : 'Désactivées'}
             </span>
           </button>
 
@@ -197,7 +299,9 @@ export function SettingsModal({
                   <div key={a.id} className="p-2 rounded-lg bg-[#FAF3E3] border border-[#E5D3AF]">
                     <div className="font-bold text-[#2D241B]">{a.id}</div>
                     <div>{a.role}</div>
-                    <div className="opacity-80">{a.license} · {a.dimensions}</div>
+                    <div className="opacity-80">
+                      {a.license} · {a.dimensions}
+                    </div>
                   </div>
                 ))}
               </div>

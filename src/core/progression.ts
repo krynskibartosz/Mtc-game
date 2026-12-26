@@ -50,6 +50,10 @@ export function createInitialProgress(now: number = Date.now()): GameProgress {
     settings: {
       soundEnabled: true,
       reducedMotion: false,
+      controlMode: 'quick',
+      autoHintsEnabled: true,
+      hapticsEnabled: true,
+      lowGraphicsQuality: false,
     },
   };
 }
@@ -89,6 +93,10 @@ export function getNextUncompletedLevelId(progress: GameProgress): number {
     }
   }
   return LEVELS[LEVELS.length - 1].id;
+}
+
+export function areAllLevelsCompleted(progress: GameProgress): boolean {
+  return LEVELS.every((level) => Boolean(progress.completedLevels[level.id]));
 }
 
 export function getHighestUnlockedLevelId(progress: GameProgress): number {
@@ -642,3 +650,131 @@ export function completeHoneyHarvest(
 export function getDiscoveredSpeciesCount(progress: GameProgress): number {
   return Object.keys(progress.discoveredSpecies).length;
 }
+
+export type PostVictoryActionKind =
+  | 'target_task'
+  | 'any_task'
+  | 'next_level'
+  | 'harvest'
+  | 'garden';
+
+export interface PostVictoryRecommendation {
+  kind: PostVictoryActionKind;
+  primaryLabel: string;
+  secondaryLabel: string;
+  secondaryAction: 'next_level' | 'level_select' | 'garden' | 'tasks';
+  nextLevelId: number | null;
+  targetTask?: TaskDefinition;
+  subtitleNote?: string;
+}
+
+function shortenTaskTitle(title: string): string {
+  const trimmed = title.trim();
+  if (trimmed.length <= 26) return trimmed;
+  return `${trimmed.slice(0, 24).trimEnd()}…`;
+}
+
+/**
+ * Deterministic post-victory primary & secondary action routing:
+ * - Honors an explicit target task when player came from TasksModal to earn stars.
+ * - Never promises a level beyond 20.
+ * - Prioritizes first honey harvest once all 15 tasks are done.
+ */
+export function getPostVictoryRecommendation(
+  progress: GameProgress,
+  completedLevelId: number,
+  targetTaskId?: string | null,
+): PostVictoryRecommendation {
+  const allLevelsDone = areAllLevelsCompleted(progress);
+  const nextCandidate = allLevelsDone
+    ? completedLevelId < LEVELS.length
+      ? completedLevelId + 1
+      : null
+    : getNextUncompletedLevelId(progress);
+  const allTasksDone = TASKS.every((t) => Boolean(progress.completedTasks[t.id]));
+
+  // 1. Chapter 1 completely done (15 tasks + honey harvest jar recorded)
+  if (isChapterOneComplete(progress)) {
+    return {
+      kind: 'garden',
+      primaryLabel: 'Retrouver mon jardin',
+      secondaryLabel: 'Choisir un niveau',
+      secondaryAction: 'level_select',
+      nextLevelId: nextCandidate,
+    };
+  }
+
+  // 2. All 15 tasks done, honey harvest waiting at the apiary
+  if (allTasksDone && !progress.apiary.harvestCompleted) {
+    return {
+      kind: 'harvest',
+      primaryLabel: 'Préparer mon premier miel',
+      secondaryLabel: 'Retrouver mon jardin',
+      secondaryAction: 'garden',
+      nextLevelId: nextCandidate,
+      subtitleNote: 'Le petit rucher est prêt pour ta première récolte.',
+    };
+  }
+
+  const availableTasks = getAvailableTasks(progress);
+  const targetTask = targetTaskId ? availableTasks.find((t) => t.id === targetTaskId) : undefined;
+
+  // 3. Player targeted a specific task
+  if (targetTask) {
+    if (progress.stars >= targetTask.starCost) {
+      return {
+        kind: 'target_task',
+        primaryLabel: `Aménager : ${shortenTaskTitle(targetTask.title)}`,
+        secondaryLabel: nextCandidate !== null ? `Niveau ${nextCandidate}` : 'Retrouver mon jardin',
+        secondaryAction: nextCandidate !== null ? 'next_level' : 'garden',
+        nextLevelId: nextCandidate,
+        targetTask,
+        subtitleNote: `Tu as les ${targetTask.starCost} étoile${targetTask.starCost > 1 ? 's' : ''} nécessaires.`,
+      };
+    }
+    const missing = targetTask.starCost - progress.stars;
+    if (nextCandidate !== null) {
+      return {
+        kind: 'next_level',
+        primaryLabel: `Niveau suivant (${nextCandidate})`,
+        secondaryLabel: 'Retour au jardin',
+        secondaryAction: 'garden',
+        nextLevelId: nextCandidate,
+        targetTask,
+        subtitleNote: `Objectif : ${targetTask.title} (${progress.stars}/${targetTask.starCost} étoiles, encore ${missing}).`,
+      };
+    }
+  }
+
+  // 4. Any available task is affordable
+  if (hasAffordableTask(progress)) {
+    return {
+      kind: 'any_task',
+      primaryLabel: 'Aménager mon jardin',
+      secondaryLabel: nextCandidate !== null ? 'Niveau suivant' : 'Choisir un niveau',
+      secondaryAction: nextCandidate !== null ? 'next_level' : 'level_select',
+      nextLevelId: nextCandidate,
+    };
+  }
+
+  // 5. Need more stars and another level is available
+  if (nextCandidate !== null) {
+    return {
+      kind: 'next_level',
+      primaryLabel: 'Niveau suivant',
+      secondaryLabel: 'Retour au jardin',
+      secondaryAction: 'garden',
+      nextLevelId: nextCandidate,
+    };
+  }
+
+  // 6. Fallback when all 20 levels completed
+  return {
+    kind: 'garden',
+    primaryLabel: 'Retrouver mon jardin',
+    secondaryLabel: 'Choisir un niveau',
+    secondaryAction: 'level_select',
+    nextLevelId: null,
+  };
+}
+

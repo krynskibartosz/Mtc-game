@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import { GameBridge } from './bridge';
 import { GardenScene } from './GardenScene';
 import { BoardScene } from './BoardScene';
+import { sound } from './sound';
 
 interface PhaserHostProps {
   bridge: GameBridge;
@@ -10,7 +11,7 @@ interface PhaserHostProps {
 
 /**
  * Isolated Phaser mount container (mounted once on startup; never re-mounts on React HUD state updates).
- * Uses Phaser.CANVAS for reliable crisp rendering across mobile Safari, desktop, and headless browsers.
+ * Uses Phaser.CANVAS targeting 60 FPS with automatic loop & audio suspension when hidden.
  */
 export function PhaserHost({ bridge }: PhaserHostProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -29,8 +30,7 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
       height: el.clientHeight || window.innerHeight,
       backgroundColor: '#224a30',
       fps: {
-        target: 30,
-        limit: 30,
+        target: 60,
         smoothStep: true,
       },
       scale: {
@@ -49,10 +49,13 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
 
     let isSleeping = false;
     const syncLoopSleep = () => {
-      const shouldSleep = document.hidden || bridgeRef.current.isRenderSleeping();
-      el.style.pointerEvents = shouldSleep ? 'none' : 'auto';
+      const hidden = document.hidden;
+      sound.setSuspended(hidden);
+      const shouldSleep = hidden || bridgeRef.current.isRenderSleeping();
+      const inputBlocked = shouldSleep || bridgeRef.current.isInputBlocked();
+      el.style.pointerEvents = inputBlocked ? 'none' : 'auto';
       for (const sc of game.scene.getScenes(true)) {
-        if (sc.input) sc.input.enabled = !shouldSleep;
+        if (sc.input) sc.input.enabled = !inputBlocked;
       }
       if (shouldSleep && !isSleeping) {
         isSleeping = true;
@@ -81,7 +84,6 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
       } else {
         game.scene.start('GardenScene', { bridge: bridgeRef.current });
       }
-      // Allow initial scene to paint 2 frames before sleeping if title screen is active
       window.setTimeout(syncLoopSleep, 250);
     };
 
@@ -91,10 +93,9 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
       game.events.once(Phaser.Core.Events.READY, startInitial);
     }
 
-    // Listen to mode switches and render sleep toggles cleanly
+    // Listen to mode switches, render sleep, and input blocking cleanly
     const unsubscribe = bridgeRef.current.subscribe((cmd) => {
       if (cmd.type === 'switch_mode') {
-        el.style.pointerEvents = 'auto';
         if (isSleeping) {
           isSleeping = false;
           game.loop.wake();
@@ -112,12 +113,12 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
           if (game.scene.isActive('BoardScene')) game.scene.stop('BoardScene');
           game.scene.start('GardenScene', { bridge: bridgeRef.current });
         }
-      } else if (cmd.type === 'set_render_sleeping') {
+        syncLoopSleep();
+      } else if (cmd.type === 'set_render_sleeping' || cmd.type === 'set_input_blocked') {
         syncLoopSleep();
       }
     });
 
-    // Pause animation loop when tab is hidden to save battery on phones
     document.addEventListener('visibilitychange', syncLoopSleep);
 
     return () => {

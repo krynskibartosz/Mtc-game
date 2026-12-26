@@ -5,13 +5,26 @@
 class SoundManager {
   private ctx: AudioContext | null = null;
   private enabled = true;
+  private suspended = false;
+  private lastMatchAt = 0;
+  private lastCrateAt = 0;
 
   setEnabled(enabled: boolean) {
     this.enabled = enabled;
   }
 
+  setSuspended(hidden: boolean) {
+    this.suspended = hidden;
+    if (!this.ctx) return;
+    if (hidden && this.ctx.state === 'running') {
+      this.ctx.suspend().catch(() => {});
+    } else if (!hidden && this.enabled && this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   private ensureContext(): AudioContext | null {
-    if (!this.enabled) return null;
+    if (!this.enabled || this.suspended) return null;
     if (typeof window === 'undefined') return null;
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
@@ -64,18 +77,24 @@ class SoundManager {
   }
 
   match(comboIndex = 0) {
-    const base = 440 * Math.pow(1.09, Math.min(comboIndex, 6));
-    this.playTone(base, base * 1.25, 0.13, 'triangle', 0.075);
-    this.playTone(base * 1.5, base * 1.6, 0.15, 'sine', 0.045, 0.04);
+    const nowMs = Date.now();
+    if (nowMs - this.lastMatchAt < 55) return;
+    this.lastMatchAt = nowMs;
+    const base = 440 * Math.pow(1.08, Math.min(comboIndex, 6));
+    this.playTone(base, base * 1.24, 0.13, 'triangle', 0.072);
+    this.playTone(base * 1.5, base * 1.6, 0.14, 'sine', 0.042, 0.035);
   }
 
   bonus() {
-    this.playTone(320, 880, 0.24, 'triangle', 0.09);
-    this.playTone(540, 1080, 0.28, 'sine', 0.06, 0.05);
+    this.playTone(320, 880, 0.24, 'triangle', 0.085);
+    this.playTone(540, 1080, 0.26, 'sine', 0.055, 0.045);
   }
 
   crateBreak() {
-    this.playTone(180, 95, 0.11, 'square', 0.05);
+    const nowMs = Date.now();
+    if (nowMs - this.lastCrateAt < 50) return;
+    this.lastCrateAt = nowMs;
+    this.playTone(180, 95, 0.11, 'square', 0.048);
   }
 
   discover() {

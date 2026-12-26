@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { X, ExternalLink, CheckCircle2, Eye, ChevronDown, ChevronUp } from 'lucide-react';
 import { GameProgress, SpeciesDefinition } from '../core/types';
 import { SPECIES_LIST } from '../data/species';
 import { SpeciesIllustration } from '../assets/speciesArt';
+import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface BiodexModalProps {
   progress: GameProgress;
@@ -11,6 +12,8 @@ interface BiodexModalProps {
 }
 
 export function BiodexModal({ progress, initialSpeciesId = null, onClose }: BiodexModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogFocusTrap(dialogRef, onClose);
   const [selectedId, setSelectedId] = useState<string | null>(initialSpeciesId);
   const [selectedObsId, setSelectedObsId] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
@@ -29,6 +32,7 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
 
   return (
     <div
+      ref={dialogRef}
       role="dialog"
       aria-modal="true"
       aria-label="Carnet Biodex"
@@ -47,6 +51,7 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
           </div>
           <button
             type="button"
+            data-autofocus="true"
             onClick={onClose}
             aria-label="Fermer le Biodex"
             className="btn-game-cream w-10 h-10 rounded-xl flex items-center justify-center cursor-pointer"
@@ -73,7 +78,7 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
               </button>
 
               <div className="rounded-2xl overflow-hidden border-2 border-[#C8A874] bg-[#FFFDF7]">
-                <div className="h-44 sm:h-52 w-full">
+                <div className="h-52 sm:h-64 w-full bg-[#E7DEC8]">
                   <SpeciesIllustration
                     speciesId={selectedSpecies.id}
                     observationId={resolvedStageObsId}

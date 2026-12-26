@@ -1,52 +1,187 @@
 import Phaser from 'phaser';
-import { GameBridge } from './bridge';
-import { ensureGameTextures } from './textureGenerator';
-import { GENERATED_IMAGES } from '../data/assetManifest';
+import {
+  BoardState,
+  BonusKind,
+  CellCoord,
+  CellPiece,
+  GravityMove,
+  MoveResult,
+  PieceColor,
+  ResolutionWave,
+  ToolKind,
+} from '../core/types';
 import {
   activateBonusAt,
   applyBreezeTool,
   applyShovelTool,
+  findAvailableMoves,
+  getMostAbundantColor,
   isAdjacent,
   isValidShovelTarget,
   performSwap,
+  previewActionAffectedCells,
 } from '../core/board';
-import { BoardCell, BoardState, CellCoord, MoveResult, ResolutionWave, ToolKind } from '../core/types';
+import { ensureGameTextures } from './textureGenerator';
+import { BoardSelectionInfo, BridgeCommand, GameBridge } from './bridge';
+import { GENERATED_IMAGES } from '../data/assetManifest';
 import { sound } from './sound';
+import { haptics } from './haptics';
 
+interface BoardSceneInitData {
+  bridge: GameBridge;
+  board: BoardState;
+}
+
+const COLOR_HEX: Record<PieceColor, number> = {
+  leaf: 0x76b843,
+  berry: 0xe44a45,
+  drop: 0x4ab6d6,
+  flower: 0xa45de0,
+  seed: 0xf4bb42,
+};
+
+const COLOR_LABEL_FR: Record<PieceColor, string> = {
+  leaf: 'feuilles',
+  berry: 'baies',
+  drop: 'gouttes',
+  flower: 'fleurs',
+  seed: 'graines',
+};
+
+function sameCoord(a: CellCoord | null, b: CellCoord | null): boolean {
+  return Boolean(a && b && a.row === b.row && a.col === b.col);
+}
+
+function cellKey(row: number, col: number): string {
+  return `${row},${col}`;
+}
+
+function textureKeyForPiece(piece: CellPiece): string {
+  if (piece.kind === 'normal') return `piece_${piece.color}`;
+  if (piece.kind === 'capsule') return 'piece_capsule';
+  return `bonus_${piece.bonus}`;
+}
+
+function buildMoveAnnouncement(res: MoveResult): string {
+  let clearedNormal = 0;
+  let crates = 0;
+  let ropes = 0;
+  let capsules = 0;
+  let bonusesCreated = 0;
+  let shuffled = false;
+
+  for (const w of res.waves) {
+    clearedNormal += w.cleared.filter((c) => c.kind === 'normal').length;
+    crates += w.damagedCrates.length;
+    ropes += w.cutRopes.length;
+    capsules += w.collectedCapsules.length;
+    bonusesCreated += w.createdBonuses.length;
+    if (w.shuffled) shuffled = true;
+  }
+
+  const parts: string[] = [];
+  if (shuffled && clearedNormal === 0) {
+    parts.push('Plateau mélangé');
+  } else {
+    if (clearedNormal > 0) parts.push(`${clearedNormal} pièces retirées`);
+    if (crates > 0) parts.push(`${crates} cagette${crates > 1 ? 's' : ''} touchée${crates > 1 ? 's' : ''}`);
+    if (ropes > 0) parts.push(`${ropes} corde${ropes > 1 ? 's' : ''} coupée${ropes > 1 ? 's' : ''}`);
+    if (capsules > 0) parts.push(`${capsules} capsule${capsules > 1 ? 's' : ''} récoltée${capsules > 1 ? 's' : ''}`);
+    if (bonusesCreated > 0) parts.push(`${bonusesCreated} bonus créé${bonusesCreated > 1 ? 's' : ''}`);
+  }
+
+  if (res.spawnedSphere) {
+    parts.push('Sphère multicolore apparue');
+  }
+
+  const remainingGoals = res.state.goals
+    .map((g) => {
+      const rem = Math.max(0, g.target - g.current);
+      return rem > 0 ? `${g.label} ${rem} restant${rem > 1 ? 's' : ''}` : `${g.label} terminé`;
+    })
+    .join(', ');
+
+  if (remainingGoals) parts.push(remainingGoals);
+  parts.push(`${res.state.movesLeft} coup${res.state.movesLeft > 1 ? 's' : ''} restant${res.state.movesLeft > 1 ? 's' : ''}`);
+  return parts.join('. ');
+}
+
+/**
+ * Match-3 Board Scene with true causal wave rendering:
+ * - Piece sprites indexed by stable pieceId (no destructive full-board flash per move)
+ * - Exact intermediate piece identities rendered from GravityMove.piece
+ * - Monotonic sequenceToken cancelling stale animations on pause/reset/switch
+ * - Strict touch/pointer/drag/cancel state machine & separate selection vs cursor rings
+ * - Shared real layout calculation from HUD ResizeObserver viewport rect
+ */
 export class BoardScene extends Phaser.Scene {
   private bridge!: GameBridge;
   private boardState!: BoardState;
-  private isAnimating = false;
-  private selectedCell: CellCoord | null = null;
-  private cursorCell: CellCoord = { row: 3, col: 3 };
-  private pointerDownCell: CellCoord | null = null;
-  private pointerDownPos: { x: number; y: number } | null = null;
+  private unsubscribeBridge: (() => void) | null = null;
 
-  private bgImage!: Phaser.GameObjects.Image;
-  private boardContainer!: Phaser.GameObjects.Container;
-  private frameGraphics!: Phaser.GameObjects.Graphics;
-  private selectionGraphics!: Phaser.GameObjects.Graphics;
+  // Layout geometry
+  private tileSize = 54;
+  private originX = 0;
+  private originY = 0;
+
+  // Layered Phaser objects
+  private bgImage: Phaser.GameObjects.Image | null = null;
+  private bgLayer!: Phaser.GameObjects.Graphics;
+  private frameLayer!: Phaser.GameObjects.Graphics;
+  private tileLayer!: Phaser.GameObjects.Graphics;
   private pieceLayer!: Phaser.GameObjects.Container;
-  private overlayLayer!: Phaser.GameObjects.Container;
+  private pieceMaskGfx!: Phaser.GameObjects.Graphics;
+  private pieceMask!: Phaser.Display.Masks.GeometryMask;
+  private overlayLayer!: Phaser.GameObjects.Graphics;
+  private previewLayer!: Phaser.GameObjects.Graphics;
+  private hintLayer!: Phaser.GameObjects.Graphics;
   private fxLayer!: Phaser.GameObjects.Container;
 
-  private tileSize = 64;
-  private boardOriginX = 0;
-  private boardOriginY = 0;
-  private cellSprites = new Map<string, Phaser.GameObjects.Image>();
-  private unsubscribe?: () => void;
+  // Stable visual maps (indexed by pieceId or cellKey)
+  private pieceSprites = new Map<number, Phaser.GameObjects.Image>();
+  private crateSprites = new Map<string, Phaser.GameObjects.Image>();
+  private ropeSprites = new Map<string, Phaser.GameObjects.Image>();
+
+  // Selection, cursor & pointer state machine
+  private selectedCell: CellCoord | null = null;
+  private cursorCell: CellCoord | null = null;
+  private hoverCell: CellCoord | null = null;
+  private activePointerId: number | null = null;
+  private pressCell: CellCoord | null = null;
+  private pressX = 0;
+  private pressY = 0;
+  private gestureConsumed = false;
+  private pressedSprite: Phaser.GameObjects.Image | null = null;
+
+  // Causal sequence & cancellation state
+  private isBusy = false;
+  private sequenceToken = 0;
+  private pendingMoveResult: MoveResult | null = null;
+  private activeTimers: Phaser.Time.TimerEvent[] = [];
+
+  // Idle legal-move hint state
+  private hintTimer: Phaser.Time.TimerEvent | null = null;
+  private hintTween: Phaser.Tweens.Tween | null = null;
+  private hintedCells: CellCoord[] = [];
+  private hintPulse = { value: 0 };
 
   constructor() {
-    super({ key: 'BoardScene' });
+    super('BoardScene');
   }
 
-  init(data: { bridge: GameBridge; board?: BoardState }) {
+  init(data: BoardSceneInitData) {
     this.bridge = data.bridge;
-    if (data.board) {
-      this.boardState = data.board;
-    } else if (this.bridge.getProgress().activeAttempt) {
-      this.boardState = this.bridge.getProgress().activeAttempt!.board;
-    }
+    this.boardState = data.board;
+    this.selectedCell = null;
+    this.cursorCell = null;
+    this.hoverCell = null;
+    this.activePointerId = null;
+    this.pressCell = null;
+    this.gestureConsumed = false;
+    this.pressedSprite = null;
+    this.isBusy = false;
+    this.pendingMoveResult = null;
+    this.sequenceToken += 1;
   }
 
   preload() {
@@ -58,558 +193,1588 @@ export class BoardScene extends Phaser.Scene {
   create() {
     ensureGameTextures(this);
 
-    this.bgImage = this.add.image(this.scale.width / 2, this.scale.height / 2, 'match3_bg').setDepth(0);
-    this.boardContainer = this.add.container(0, 0).setDepth(10);
-    this.frameGraphics = this.add.graphics().setDepth(11);
-    this.pieceLayer = this.add.container(0, 0).setDepth(15);
-    this.overlayLayer = this.add.container(0, 0).setDepth(20);
-    this.selectionGraphics = this.add.graphics().setDepth(25);
-    this.fxLayer = this.add.container(0, 0).setDepth(30);
+    if (this.textures.exists('match3_bg')) {
+      this.bgImage = this.add.image(0, 0, 'match3_bg').setOrigin(0.5, 0.5).setDepth(-2);
+    }
+    this.bgLayer = this.add.graphics().setDepth(0);
+    this.frameLayer = this.add.graphics().setDepth(5);
+    this.tileLayer = this.add.graphics().setDepth(10);
+    this.pieceLayer = this.add.container(0, 0).setDepth(20);
+    this.previewLayer = this.add.graphics().setDepth(25);
+    this.hintLayer = this.add.graphics().setDepth(28);
+    this.overlayLayer = this.add.graphics().setDepth(32);
+    this.fxLayer = this.add.container(0, 0).setDepth(40);
 
-    this.computeLayout();
+    // Mask keeps falling pieces cleanly inside the inner wooden frame
+    this.pieceMaskGfx = this.make.graphics({ x: 0, y: 0 }, false);
+    this.pieceMask = this.pieceMaskGfx.createGeometryMask();
+    this.pieceLayer.setMask(this.pieceMask);
+
+    this.computeLayout(this.scale.width, this.scale.height);
+    this.drawBackdropAndFrame();
     this.rebuildVisualBoard();
-    this.setupInputs();
+    this.emitSelectionState();
+
+    // Pointer input handlers (strict single-gesture contract)
+    this.input.on('pointerdown', this.handlePointerDown, this);
+    this.input.on('pointermove', this.handlePointerMove, this);
+    this.input.on('pointerup', this.handlePointerUp, this);
+    this.input.on('pointerupoutside', this.handlePointerCancel, this);
+    this.input.on('gameout', this.handlePointerCancel, this);
+    this.input.on('pointercancel', this.handlePointerCancel, this);
 
     this.scale.on('resize', this.handleResize, this);
 
-    this.unsubscribe = this.bridge.subscribe((cmd) => {
-      if (!this.scene.isActive('BoardScene')) return;
-      if (cmd.type === 'load_board') {
-        this.boardState = cmd.board;
-        this.selectedCell = null;
-        this.isAnimating = false;
-        this.computeLayout();
-        this.rebuildVisualBoard();
-      } else if (cmd.type === 'set_tool') {
-        this.selectedCell = null;
-        this.drawSelectionAndHints();
-      } else if (cmd.type === 'trigger_breeze') {
-        this.handleBreeze();
-      } else if (cmd.type === 'debug_swap') {
-        this.attemptSwap(cmd.from, cmd.to);
-      }
-    });
+    this.unsubscribeBridge = this.bridge.subscribe((cmd) => this.handleBridgeCommand(cmd));
+    this.scheduleIdleHint();
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.cancelActiveSequence();
+      this.clearHint();
+      if (this.unsubscribeBridge) {
+        this.unsubscribeBridge();
+        this.unsubscribeBridge = null;
+      }
       this.scale.off('resize', this.handleResize, this);
-      this.unsubscribe?.();
-      window.removeEventListener('keydown', this.handleKeyDown);
+      this.input.off('pointerdown', this.handlePointerDown, this);
+      this.input.off('pointermove', this.handlePointerMove, this);
+      this.input.off('pointerup', this.handlePointerUp, this);
+      this.input.off('pointerupoutside', this.handlePointerCancel, this);
+      this.input.off('gameout', this.handlePointerCancel, this);
+      this.input.off('pointercancel', this.handlePointerCancel, this);
+      this.pieceLayer.clearMask(true);
+      this.pieceMaskGfx.destroy();
+      this.bgImage = null;
     });
   }
 
-  private handleResize() {
-    this.computeLayout();
-    this.rebuildVisualBoard();
+  private get settings() {
+    return this.bridge.getProgress().settings;
   }
 
-  private computeLayout() {
-    const w = this.scale.width;
-    const h = this.scale.height;
+  private get reducedMotion(): boolean {
+    return this.settings.reducedMotion;
+  }
 
-    // Cover background image cleanly
-    if (this.bgImage) {
-      const tex = this.textures.get('match3_bg').getSourceImage();
-      const imgW = tex ? tex.width : 1600;
-      const imgH = tex ? tex.height : 900;
-      const scale = Math.max(w / imgW, h / imgH);
-      this.bgImage.setPosition(w / 2, h / 2).setScale(scale);
+  private get lowGraphics(): boolean {
+    return this.settings.lowGraphicsQuality;
+  }
+
+  private handleResize(gameSize: Phaser.Structs.Size) {
+    if (!this.sys.isActive()) return;
+    if (this.isBusy && this.pendingMoveResult) {
+      this.fastForwardToStable();
+    }
+    this.computeLayout(gameSize.width, gameSize.height);
+    this.drawBackdropAndFrame();
+    this.repositionAllSprites();
+    this.drawOverlays();
+  }
+
+  private handleBridgeCommand(cmd: BridgeCommand) {
+    if (!this.sys.isActive()) return;
+
+    if (cmd.type === 'load_board') {
+      this.cancelActiveSequence();
+      this.clearHint();
+      this.boardState = cmd.board;
+      this.selectedCell = null;
+      this.cursorCell = null;
+      this.hoverCell = null;
+      this.isBusy = false;
+      this.bridge.getCallbacks().onBoardAnimationBusyChange(false);
+      this.computeLayout(this.scale.width, this.scale.height);
+      this.drawBackdropAndFrame();
+      this.rebuildVisualBoard();
+      this.emitSelectionState();
+      this.scheduleIdleHint();
+    } else if (cmd.type === 'set_board_viewport_rect') {
+      if (this.isBusy && this.pendingMoveResult) {
+        // Defer full reposition only slightly or just recompute geometry if not mid-swap
+        return;
+      }
+      this.computeLayout(this.scale.width, this.scale.height);
+      this.drawBackdropAndFrame();
+      this.repositionAllSprites();
+      this.drawOverlays();
+    } else if (cmd.type === 'set_tool') {
+      this.clearHint();
+      this.selectedCell = null;
+      this.hoverCell = null;
+      this.emitSelectionState();
+      this.drawOverlays();
+      if (!cmd.tool) this.scheduleIdleHint();
+    } else if (cmd.type === 'set_input_blocked') {
+      if (cmd.blocked) {
+        this.handlePointerCancel();
+        this.clearHint();
+      } else {
+        this.scheduleIdleHint();
+      }
+    } else if (cmd.type === 'trigger_breeze') {
+      this.executeBreeze();
+    } else if (cmd.type === 'debug_swap') {
+      if (!this.isBusy) {
+        this.trySwap(cmd.from, cmd.to);
+      }
+    } else if (cmd.type === 'activate_selected_bonus') {
+      if (!this.isBusy && this.selectedCell) {
+        this.tryActivateBonus(this.selectedCell);
+      }
+    } else if (cmd.type === 'clear_selection') {
+      this.selectedCell = null;
+      this.emitSelectionState();
+      this.drawOverlays();
+      this.scheduleIdleHint();
+    } else if (cmd.type === 'fast_forward') {
+      this.fastForwardToStable();
+    } else if (cmd.type === 'set_cursor') {
+      this.clearHint();
+      this.cursorCell = cmd.coord;
+      this.emitSelectionState();
+      this.drawOverlays();
+    } else if (cmd.type === 'activate_cursor_cell') {
+      this.handleKeyboardActivateCell(cmd.coord);
+    } else if (cmd.type === 'sync_progress') {
+      this.drawBackdropAndFrame();
+      if (!cmd.progress.settings.autoHintsEnabled) {
+        this.clearHint();
+      } else if (!this.isBusy && !this.hintTimer && this.hintedCells.length === 0) {
+        this.scheduleIdleHint();
+      }
+    }
+  }
+
+  /**
+   * Computes exact board geometry inside the real measured HUD viewport rect
+   * (no forced minimum height that overflows short landscape!).
+   */
+  private computeLayout(viewW: number, viewH: number) {
+    const cols = this.boardState.cols;
+    const rows = this.boardState.rows;
+    const hasExits = this.boardState.cells[rows - 1]?.some((c) => c.isExit) ?? false;
+
+    const measuredRect = this.bridge.getBoardViewportRect();
+    let rectX: number;
+    let rectY: number;
+    let rectW: number;
+    let rectH: number;
+
+    if (measuredRect && measuredRect.width > 48 && measuredRect.height > 48) {
+      rectX = measuredRect.x;
+      rectY = measuredRect.y;
+      rectW = measuredRect.width;
+      rectH = measuredRect.height;
+    } else {
+      const isShortLandscape = viewH < 500 && viewW > viewH;
+      if (isShortLandscape) {
+        rectX = 186;
+        rectY = 10;
+        rectW = Math.max(160, viewW - 332);
+        rectH = Math.max(160, viewH - 20);
+      } else {
+        rectX = 12;
+        rectY = 132;
+        rectW = Math.max(160, viewW - 24);
+        rectH = Math.max(160, viewH - 238);
+      }
     }
 
-    if (!this.boardState) return;
-    const rows = this.boardState.rows;
-    const cols = this.boardState.cols;
+    const frameOuterPad = 12; // 8px frame + 4px breathing room per side
+    const exitSpace = hasExits ? 22 : 0;
+    const availW = Math.max(80, rectW - frameOuterPad * 2);
+    const availH = Math.max(80, rectH - frameOuterPad * 2 - exitSpace);
 
-    // Reserve safe top HUD height (~142px mobile / ~132px desktop) and bottom hint + tool tray (~122px)
-    const topSafe = w < 520 ? 142 : 132;
-    const bottomSafe = w < 520 ? 116 : 124;
-    const sidePad = w < 420 ? 14 : 32;
+    const maxTile = Math.min(viewW, viewH) >= 720 ? 64 : 60;
+    this.tileSize = Math.max(24, Math.min(maxTile, Math.floor(Math.min(availW / cols, availH / rows))));
 
-    const availW = Math.max(240, w - sidePad * 2);
-    const availH = Math.max(240, h - topSafe - bottomSafe);
-
-    this.tileSize = Math.floor(Math.min(availW / cols, availH / rows, 74));
     const boardW = this.tileSize * cols;
     const boardH = this.tileSize * rows;
 
-    this.boardOriginX = Math.floor((w - boardW) / 2);
-    this.boardOriginY = Math.floor(topSafe + (availH - boardH) / 2);
+    this.originX = Math.round(rectX + (rectW - boardW) / 2);
+    this.originY = Math.round(rectY + (rectH - (boardH + exitSpace)) / 2);
+
+    // Update clipping mask to the inner board rectangle
+    this.pieceMaskGfx.clear();
+    this.pieceMaskGfx.fillStyle(0xffffff, 1);
+    this.pieceMaskGfx.fillRoundedRect(this.originX - 2, this.originY - 2, boardW + 4, boardH + 4, 8);
   }
 
-  private cellCenter(row: number, col: number): { x: number; y: number } {
+  private cellToPixel(row: number, col: number): { x: number; y: number } {
     return {
-      x: this.boardOriginX + col * this.tileSize + this.tileSize / 2,
-      y: this.boardOriginY + row * this.tileSize + this.tileSize / 2,
+      x: this.originX + col * this.tileSize + this.tileSize / 2,
+      y: this.originY + row * this.tileSize + this.tileSize / 2,
     };
   }
 
-  private screenToCell(px: number, py: number): CellCoord | null {
-    if (!this.boardState) return null;
-    const col = Math.floor((px - this.boardOriginX) / this.tileSize);
-    const row = Math.floor((py - this.boardOriginY) / this.tileSize);
-    if (row < 0 || row >= this.boardState.rows || col < 0 || col >= this.boardState.cols) return null;
+  private pixelToCell(px: number, py: number): CellCoord | null {
+    const col = Math.floor((px - this.originX) / this.tileSize);
+    const row = Math.floor((py - this.originY) / this.tileSize);
+    if (row < 0 || row >= this.boardState.rows || col < 0 || col >= this.boardState.cols) {
+      return null;
+    }
     if (!this.boardState.cells[row][col].active) return null;
     return { row, col };
   }
 
-  private textureForCellPiece(cell: BoardCell): string | null {
-    if (cell.crateLayers === 2) return 'crate_2';
-    if (cell.crateLayers === 1) return 'crate_1';
-    if (!cell.piece) return null;
-    if (cell.piece.kind === 'capsule') return 'piece_capsule';
-    if (cell.piece.kind === 'bonus') return `bonus_${cell.piece.bonus}`;
-    return `piece_${cell.piece.color}`;
+  private spriteScaleFor(piece: CellPiece): number {
+    if (piece.kind === 'bonus') return (this.tileSize * 0.9) / 128;
+    if (piece.kind === 'capsule') return (this.tileSize * 0.88) / 128;
+    return (this.tileSize * 0.84) / 128;
+  }
+
+  private crateScale(): number {
+    return (this.tileSize * 0.9) / 128;
+  }
+
+  private ropeScale(): number {
+    return (this.tileSize * 0.94) / 128;
+  }
+
+  private drawBackdropAndFrame() {
+    const w = this.scale.width;
+    const h = this.scale.height;
+    const boardW = this.boardState.cols * this.tileSize;
+    const boardH = this.boardState.rows * this.tileSize;
+    const pad = 8;
+
+    this.bgLayer.clear();
+
+    if (this.bgImage && this.textures.exists('match3_bg')) {
+      const frame = this.textures.get('match3_bg').getSourceImage() as HTMLImageElement | undefined;
+      const srcW = frame?.width || 1024;
+      const srcH = frame?.height || 1024;
+      const scale = Math.max(w / srcW, h / srcH);
+      this.bgImage.setVisible(true);
+      this.bgImage.setDisplaySize(Math.ceil(srcW * scale) + 2, Math.ceil(srcH * scale) + 2);
+      this.bgImage.setPosition(w / 2, h / 2);
+      this.bgImage.setAlpha(this.lowGraphics ? 0.82 : 1);
+
+      // Soft botanical readability veil (using fillStyle which respects alpha in Phaser Canvas2D):
+      // keeps the sunlit floral arch & garden framing vivid while calming contrast behind HUD & board
+      this.bgLayer.fillStyle(0x162d1b, this.lowGraphics ? 0.34 : 0.2);
+      this.bgLayer.fillRect(0, 0, w, h);
+
+      // Calm translucent halo immediately behind the wooden board for crisp figure-ground separation
+      const haloPadX = Math.min(44, w * 0.06);
+      const haloPadY = Math.min(36, h * 0.05);
+      this.bgLayer.fillStyle(0x132917, 0.26);
+      this.bgLayer.fillRoundedRect(
+        this.originX - pad - haloPadX * 0.4,
+        this.originY - pad - haloPadY * 0.3,
+        boardW + (pad + haloPadX * 0.4) * 2,
+        boardH + (pad + haloPadY * 0.3) * 2,
+        26,
+      );
+    } else {
+      // Fallback calm sunlit botanical backdrop
+      this.bgLayer.fillGradientStyle(0x3a6f3f, 0x3a6f3f, 0x22492b, 0x1a3a22, 1);
+      this.bgLayer.fillRect(0, 0, w, h);
+      this.bgLayer.fillStyle(0xcce28b, 0.14);
+      this.bgLayer.fillEllipse(w * 0.5, h * 0.08, w * 0.95, h * 0.42);
+    }
+
+    this.frameLayer.clear();
+    // Grounded soft shadow
+    this.frameLayer.fillStyle(0x0f2314, 0.48);
+    this.frameLayer.fillRoundedRect(
+      this.originX - pad - 1,
+      this.originY - pad + 6,
+      boardW + pad * 2 + 2,
+      boardH + pad * 2 + 2,
+      17,
+    );
+
+    // Thin warm oak wooden frame (~8px per side matching reference mockup)
+    this.frameLayer.fillGradientStyle(0xdca058, 0xc8863d, 0xa8682b, 0x8f5621, 1);
+    this.frameLayer.fillRoundedRect(
+      this.originX - pad,
+      this.originY - pad,
+      boardW + pad * 2,
+      boardH + pad * 2,
+      15,
+    );
+    this.frameLayer.lineStyle(2, 0x6b3f19, 0.95);
+    this.frameLayer.strokeRoundedRect(
+      this.originX - pad,
+      this.originY - pad,
+      boardW + pad * 2,
+      boardH + pad * 2,
+      15,
+    );
+
+    // Warm sunlit top highlight along wood frame
+    this.frameLayer.lineStyle(1.5, 0xf7dca2, 0.55);
+    this.frameLayer.strokeRoundedRect(
+      this.originX - pad + 2,
+      this.originY - pad + 2,
+      boardW + pad * 2 - 4,
+      boardH + pad * 2 - 4,
+      13,
+    );
+
+    // Inner bevel & recessed base
+    this.frameLayer.fillStyle(0x633b18, 1);
+    this.frameLayer.fillRoundedRect(this.originX - 2, this.originY - 2, boardW + 4, boardH + 4, 10);
+
+    // Subtle checkerboard tiles (#F3F0DC / #E5E8CF) with zero heavy cell borders
+    this.tileLayer.clear();
+    for (let r = 0; r < this.boardState.rows; r++) {
+      for (let c = 0; c < this.boardState.cols; c++) {
+        const cell = this.boardState.cells[r][c];
+        const x = this.originX + c * this.tileSize;
+        const y = this.originY + r * this.tileSize;
+
+        if (!cell.active) {
+          // Clearly distinct recessed inactive cutout
+          this.tileLayer.fillStyle(0x284d2d, 0.85);
+          this.tileLayer.fillRect(x, y, this.tileSize, this.tileSize);
+          continue;
+        }
+
+        const isLight = (r + c) % 2 === 0;
+        this.tileLayer.fillStyle(isLight ? 0xf3f0dc : 0xe5e8cf, 1);
+        this.tileLayer.fillRect(x, y, this.tileSize, this.tileSize);
+
+        // Capsule exit chevron cleanly below bottom frame
+        if (cell.isExit) {
+          const cx = x + this.tileSize / 2;
+          const cy = this.originY + boardH + pad + 11;
+          this.tileLayer.fillStyle(0x523112, 0.72);
+          this.tileLayer.fillCircle(cx, cy, 10);
+          this.tileLayer.fillStyle(0xf8cf55, 1);
+          this.tileLayer.fillTriangle(cx - 6, cy - 3, cx + 6, cy - 3, cx, cy + 5);
+        }
+      }
+    }
+  }
+
+  private clearAllSprites() {
+    for (const sp of this.pieceSprites.values()) sp.destroy();
+    this.pieceSprites.clear();
+    for (const sp of this.crateSprites.values()) sp.destroy();
+    this.crateSprites.clear();
+    for (const sp of this.ropeSprites.values()) sp.destroy();
+    this.ropeSprites.clear();
   }
 
   private rebuildVisualBoard() {
-    if (!this.boardState) return;
-    this.frameGraphics.clear();
-    this.pieceLayer.removeAll(true);
-    this.overlayLayer.removeAll(true);
-    this.cellSprites.clear();
+    this.clearAllSprites();
 
-    const { rows, cols, cells } = this.boardState;
-    const boardW = cols * this.tileSize;
-    const boardH = rows * this.tileSize;
-    const pad = 12;
-
-    // Outer wooden drop shadow
-    this.frameGraphics.fillStyle(0x281808, 0.42);
-    this.frameGraphics.fillRoundedRect(
-      this.boardOriginX - pad,
-      this.boardOriginY - pad + 6,
-      boardW + pad * 2,
-      boardH + pad * 2,
-      20,
-    );
-
-    // Warm carved wooden border
-    this.frameGraphics.fillStyle(0xb97b40, 1);
-    this.frameGraphics.fillRoundedRect(
-      this.boardOriginX - pad,
-      this.boardOriginY - pad,
-      boardW + pad * 2,
-      boardH + pad * 2,
-      18,
-    );
-    this.frameGraphics.lineStyle(4, 0x6b421f, 1);
-    this.frameGraphics.strokeRoundedRect(
-      this.boardOriginX - pad,
-      this.boardOriginY - pad,
-      boardW + pad * 2,
-      boardH + pad * 2,
-      18,
-    );
-
-    // Cream inner mat
-    this.frameGraphics.fillStyle(0xf6e6c4, 1);
-    this.frameGraphics.fillRoundedRect(this.boardOriginX - 4, this.boardOriginY - 4, boardW + 8, boardH + 8, 12);
-
-    // Checkerboard cells + exit indicators
-    for (let r = 0; r < rows; r++) {
-      for (let c = 0; c < cols; c++) {
-        const cell = cells[r][c];
+    for (let r = 0; r < this.boardState.rows; r++) {
+      for (let c = 0; c < this.boardState.cols; c++) {
+        const cell = this.boardState.cells[r][c];
         if (!cell.active) continue;
-        const x = this.boardOriginX + c * this.tileSize;
-        const y = this.boardOriginY + r * this.tileSize;
-        const light = (r + c) % 2 === 0;
-        this.frameGraphics.fillStyle(light ? 0xfff5de : 0xeddab4, 1);
-        this.frameGraphics.fillRoundedRect(x + 1.5, y + 1.5, this.tileSize - 3, this.tileSize - 3, 7);
+        const pos = this.cellToPixel(r, c);
+        const k = cellKey(r, c);
 
-        if (cell.isExit) {
-          // Clear golden exit chevron on bottom row
-          const cx = x + this.tileSize / 2;
-          const by = y + this.tileSize - 4;
-          this.frameGraphics.fillStyle(0xf4bb42, 0.95);
-          this.frameGraphics.fillTriangle(cx - 10, by - 8, cx + 10, by - 8, cx, by + 4);
+        if (cell.crateLayers > 0) {
+          const crateImg = this.add
+            .image(pos.x, pos.y, cell.crateLayers === 2 ? 'crate_2' : 'crate_1')
+            .setScale(this.crateScale())
+            .setDepth(22);
+          this.pieceLayer.add(crateImg);
+          this.crateSprites.set(k, crateImg);
+          continue;
         }
 
-        const texKey = this.textureForCellPiece(cell);
-        if (texKey) {
-          const center = this.cellCenter(r, c);
-          const sprite = this.add.image(center.x, center.y, texKey);
-          const scale = (this.tileSize * 0.88) / 128;
-          sprite.setScale(scale);
-          this.pieceLayer.add(sprite);
-          this.cellSprites.set(`${r},${c}`, sprite);
+        if (cell.piece) {
+          const img = this.add
+            .image(pos.x, pos.y, textureKeyForPiece(cell.piece))
+            .setScale(this.spriteScaleFor(cell.piece))
+            .setDepth(20);
+          this.pieceLayer.add(img);
+          this.pieceSprites.set(cell.piece.id, img);
         }
 
         if (cell.rope) {
-          const center = this.cellCenter(r, c);
-          const ropeImg = this.add.image(center.x, center.y, 'rope_overlay');
-          ropeImg.setScale((this.tileSize * 0.94) / 128);
-          this.overlayLayer.add(ropeImg);
+          const ropeImg = this.add
+            .image(pos.x, pos.y, 'rope_overlay')
+            .setScale(this.ropeScale())
+            .setDepth(24);
+          this.pieceLayer.add(ropeImg);
+          this.ropeSprites.set(k, ropeImg);
         }
       }
     }
 
-    this.drawSelectionAndHints();
+    this.pieceLayer.sort('depth');
+    this.drawOverlays();
   }
 
-  private drawSelectionAndHints() {
-    this.selectionGraphics.clear();
-    if (!this.boardState) return;
+  private repositionAllSprites() {
+    for (let r = 0; r < this.boardState.rows; r++) {
+      for (let c = 0; c < this.boardState.cols; c++) {
+        const cell = this.boardState.cells[r][c];
+        if (!cell.active) continue;
+        const pos = this.cellToPixel(r, c);
+        const k = cellKey(r, c);
+
+        const crate = this.crateSprites.get(k);
+        if (crate) {
+          crate.setPosition(pos.x, pos.y).setScale(this.crateScale());
+        }
+
+        if (cell.piece) {
+          const sp = this.pieceSprites.get(cell.piece.id);
+          if (sp) {
+            sp.setPosition(pos.x, pos.y).setScale(this.spriteScaleFor(cell.piece));
+          }
+        }
+
+        const rope = this.ropeSprites.get(k);
+        if (rope) {
+          rope.setPosition(pos.x, pos.y).setScale(this.ropeScale());
+        }
+      }
+    }
+  }
+
+  /**
+   * Final strict 1:1 visual reconciliation against authoritative BoardState.
+   * Ensures zero phantom pieces, zero missing pieces, and exact crate/rope parity.
+   */
+  private reconcileSpritesWithBoardState() {
+    const validPieceIds = new Set<number>();
+    const validCrates = new Set<string>();
+    const validRopes = new Set<string>();
+
+    for (let r = 0; r < this.boardState.rows; r++) {
+      for (let c = 0; c < this.boardState.cols; c++) {
+        const cell = this.boardState.cells[r][c];
+        if (!cell.active) continue;
+        const pos = this.cellToPixel(r, c);
+        const k = cellKey(r, c);
+
+        if (cell.crateLayers > 0) {
+          validCrates.add(k);
+          const expectedKey = cell.crateLayers === 2 ? 'crate_2' : 'crate_1';
+          let crateImg = this.crateSprites.get(k);
+          if (!crateImg) {
+            crateImg = this.add.image(pos.x, pos.y, expectedKey).setScale(this.crateScale()).setDepth(22);
+            this.pieceLayer.add(crateImg);
+            this.crateSprites.set(k, crateImg);
+          } else {
+            if (crateImg.texture.key !== expectedKey) crateImg.setTexture(expectedKey);
+            crateImg.setPosition(pos.x, pos.y).setScale(this.crateScale()).setAlpha(1);
+          }
+        }
+
+        if (cell.piece) {
+          validPieceIds.add(cell.piece.id);
+          const expectedKey = textureKeyForPiece(cell.piece);
+          const expectedScale = this.spriteScaleFor(cell.piece);
+          let sp = this.pieceSprites.get(cell.piece.id);
+          if (!sp) {
+            sp = this.add.image(pos.x, pos.y, expectedKey).setScale(expectedScale).setDepth(20);
+            this.pieceLayer.add(sp);
+            this.pieceSprites.set(cell.piece.id, sp);
+          } else {
+            if (sp.texture.key !== expectedKey) sp.setTexture(expectedKey);
+            sp.setPosition(pos.x, pos.y).setScale(expectedScale).setAlpha(1).setAngle(0);
+          }
+        }
+
+        if (cell.rope) {
+          validRopes.add(k);
+          let ropeImg = this.ropeSprites.get(k);
+          if (!ropeImg) {
+            ropeImg = this.add.image(pos.x, pos.y, 'rope_overlay').setScale(this.ropeScale()).setDepth(24);
+            this.pieceLayer.add(ropeImg);
+            this.ropeSprites.set(k, ropeImg);
+          } else {
+            ropeImg.setPosition(pos.x, pos.y).setScale(this.ropeScale()).setAlpha(1);
+          }
+        }
+      }
+    }
+
+    for (const [id, sp] of this.pieceSprites.entries()) {
+      if (!validPieceIds.has(id)) {
+        sp.destroy();
+        this.pieceSprites.delete(id);
+      }
+    }
+    for (const [k, sp] of this.crateSprites.entries()) {
+      if (!validCrates.has(k)) {
+        sp.destroy();
+        this.crateSprites.delete(k);
+      }
+    }
+    for (const [k, sp] of this.ropeSprites.entries()) {
+      if (!validRopes.has(k)) {
+        sp.destroy();
+        this.ropeSprites.delete(k);
+      }
+    }
+
+    this.pieceLayer.sort('depth');
+    this.drawOverlays();
+  }
+
+  private computeSelectionInfo(): { info: BoardSelectionInfo; previewCells: CellCoord[] } {
     const activeTool = this.bridge.getActiveTool();
+    let previewCells: CellCoord[] = [];
+    let selectedBonusKind: BonusKind | null = null;
+    let sphereDominantColor: PieceColor | null = null;
+    let canActivateSelectedBonus = false;
 
     if (activeTool === 'shovel') {
-      // Highlight valid shovel targets clearly and dim invalid (capsule) targets
-      for (let r = 0; r < this.boardState.rows; r++) {
-        for (let c = 0; c < this.boardState.cols; c++) {
-          const x = this.boardOriginX + c * this.tileSize;
-          const y = this.boardOriginY + r * this.tileSize;
-          if (isValidShovelTarget(this.boardState, { row: r, col: c })) {
-            this.selectionGraphics.lineStyle(2.5, 0x87ba48, 0.85);
-            this.selectionGraphics.strokeRoundedRect(x + 3, y + 3, this.tileSize - 6, this.tileSize - 6, 8);
-          } else {
-            this.selectionGraphics.fillStyle(0x2d241b, 0.28);
-            this.selectionGraphics.fillRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 8);
-          }
+      const target = this.hoverCell ?? this.cursorCell;
+      if (target && isValidShovelTarget(this.boardState, target)) {
+        previewCells = previewActionAffectedCells(this.boardState, { type: 'shovel', coord: target }).cells;
+      }
+    } else if (this.selectedCell) {
+      const cell = this.boardState.cells[this.selectedCell.row]?.[this.selectedCell.col];
+      if (cell && cell.crateLayers === 0 && !cell.rope && cell.piece?.kind === 'bonus') {
+        selectedBonusKind = cell.piece.bonus;
+        canActivateSelectedBonus = true;
+        const preview = previewActionAffectedCells(this.boardState, { type: 'bonus', coord: this.selectedCell });
+        previewCells = preview.cells;
+        if (cell.piece.bonus === 'sphere') {
+          sphereDominantColor = preview.targetColor ?? getMostAbundantColor(this.boardState);
         }
       }
     }
 
+    return {
+      previewCells,
+      info: {
+        selected: this.selectedCell,
+        cursor: this.cursorCell,
+        selectedBonusKind,
+        sphereDominantColor,
+        canActivateSelectedBonus,
+        previewCellCount: previewCells.length,
+      },
+    };
+  }
+
+  private emitSelectionState() {
+    const { info } = this.computeSelectionInfo();
+    this.bridge.getCallbacks().onBoardSelectionChange(info);
+  }
+
+  private drawOverlays() {
+    this.overlayLayer.clear();
+    this.previewLayer.clear();
+
+    const activeTool = this.bridge.getActiveTool();
+    const { previewCells } = this.computeSelectionInfo();
+
+    // 1. Exact affected-cell preview (bonus area, sphere dominant color, or shovel target)
+    if (previewCells.length > 0) {
+      const isShovel = activeTool === 'shovel';
+      for (const pt of previewCells) {
+        const x = this.originX + pt.col * this.tileSize;
+        const y = this.originY + pt.row * this.tileSize;
+        this.previewLayer.fillStyle(isShovel ? 0xf59e0b : 0x3fa34d, isShovel ? 0.24 : 0.22);
+        this.previewLayer.fillRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 8);
+        this.previewLayer.lineStyle(2, isShovel ? 0xd97706 : 0x2f7d32, 0.72);
+        this.previewLayer.strokeRoundedRect(x + 3, y + 3, this.tileSize - 6, this.tileSize - 6, 8);
+      }
+    }
+
+    // 2. Shovel mode subtle target highlight on hovered/focused cell
+    if (activeTool === 'shovel') {
+      const target = this.hoverCell ?? this.cursorCell;
+      if (target) {
+        const valid = isValidShovelTarget(this.boardState, target);
+        const x = this.originX + target.col * this.tileSize;
+        const y = this.originY + target.row * this.tileSize;
+        this.overlayLayer.lineStyle(3.5, valid ? 0x2f7d32 : 0xdc2626, 0.95);
+        this.overlayLayer.strokeRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 10);
+      }
+    }
+
+    // 3. Selected cell ring (emerald green frame matching reference mockup!)
     if (this.selectedCell) {
-      const x = this.boardOriginX + this.selectedCell.col * this.tileSize;
-      const y = this.boardOriginY + this.selectedCell.row * this.tileSize;
-      this.selectionGraphics.lineStyle(4, 0xf4bb42, 1);
-      this.selectionGraphics.strokeRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 10);
+      const x = this.originX + this.selectedCell.col * this.tileSize;
+      const y = this.originY + this.selectedCell.row * this.tileSize;
+      this.overlayLayer.lineStyle(5, 0xffffff, 0.75);
+      this.overlayLayer.strokeRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 10);
+      this.overlayLayer.lineStyle(3.5, 0x2e8b36, 1);
+      this.overlayLayer.strokeRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 10);
+    }
+
+    // 4. Keyboard cursor ring (distinct amber/navy focus indicator, separate from selection!)
+    if (this.cursorCell) {
+      const x = this.originX + this.cursorCell.col * this.tileSize;
+      const y = this.originY + this.cursorCell.row * this.tileSize;
+      const inset = sameCoord(this.cursorCell, this.selectedCell) ? 6 : 2;
+      this.overlayLayer.lineStyle(3, 0x1e3a5f, 0.95);
+      this.overlayLayer.strokeRoundedRect(
+        x + inset,
+        y + inset,
+        this.tileSize - inset * 2,
+        this.tileSize - inset * 2,
+        9,
+      );
     }
   }
 
-  private setupInputs() {
-    this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
-      if (this.isAnimating || !this.boardState || this.boardState.status !== 'playing') return;
-      const cell = this.screenToCell(pointer.x, pointer.y);
-      if (!cell) return;
-      this.pointerDownCell = cell;
-      this.pointerDownPos = { x: pointer.x, y: pointer.y };
-    });
+  /* === IDLE LEGAL-MOVE HINT === */
 
-    this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (this.isAnimating || !pointer.isDown || !this.pointerDownCell || !this.pointerDownPos) return;
-      if (this.bridge.getActiveTool() === 'shovel') return;
+  private clearHint() {
+    if (this.hintTimer) {
+      this.hintTimer.remove(false);
+      this.hintTimer = null;
+    }
+    if (this.hintTween) {
+      this.hintTween.stop();
+      this.hintTween = null;
+    }
+    this.hintedCells = [];
+    if (this.hintLayer) this.hintLayer.clear();
+  }
 
-      const dx = pointer.x - this.pointerDownPos.x;
-      const dy = pointer.y - this.pointerDownPos.y;
-      const threshold = Math.max(18, this.tileSize * 0.34);
-      if (Math.hypot(dx, dy) >= threshold) {
-        const from = this.pointerDownCell;
-        let to: CellCoord;
-        if (Math.abs(dx) >= Math.abs(dy)) {
-          to = { row: from.row, col: from.col + (dx > 0 ? 1 : -1) };
-        } else {
-          to = { row: from.row + (dy > 0 ? 1 : -1), col: from.col };
-        }
-        this.pointerDownCell = null;
-        this.pointerDownPos = null;
-        this.selectedCell = null;
-        this.drawSelectionAndHints();
-        this.attemptSwap(from, to);
-      }
-    });
+  private scheduleIdleHint() {
+    this.clearHint();
+    if (!this.sys.isActive()) return;
+    if (this.isBusy || this.bridge.isInputBlocked()) return;
+    if (this.boardState.status !== 'playing') return;
+    if (this.bridge.getActiveTool() || this.selectedCell) return;
+    if (!this.settings.autoHintsEnabled) return;
 
-    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
-      if (this.isAnimating || !this.pointerDownCell || !this.boardState || this.boardState.status !== 'playing') {
-        this.pointerDownCell = null;
-        this.pointerDownPos = null;
-        return;
-      }
-
-      const cell = this.screenToCell(pointer.x, pointer.y) ?? this.pointerDownCell;
-      this.pointerDownCell = null;
-      this.pointerDownPos = null;
-
-      // Active Shovel tool targeting
-      if (this.bridge.getActiveTool() === 'shovel') {
-        this.handleShovelAt(cell);
-        return;
-      }
-
-      const boardCell = this.boardState.cells[cell.row][cell.col];
-
-      // Tap-then-tap adjacent swap
-      if (this.selectedCell) {
-        if (this.selectedCell.row === cell.row && this.selectedCell.col === cell.col) {
-          // Second tap on same cell: if it's a bonus, activate it; else deselect
-          this.selectedCell = null;
-          this.drawSelectionAndHints();
-          if (boardCell.crateLayers === 0 && !boardCell.rope && boardCell.piece?.kind === 'bonus') {
-            this.attemptActivateBonus(cell);
-          }
-          return;
-        }
-        if (isAdjacent(this.selectedCell, cell)) {
-          const from = this.selectedCell;
-          this.selectedCell = null;
-          this.drawSelectionAndHints();
-          this.attemptSwap(from, cell);
-          return;
-        }
-      }
-
-      // Single-tap on an area bonus activates it directly (classic Gardenscapes feel!)
+    this.hintTimer = this.time.delayedCall(8000, () => {
+      this.hintTimer = null;
       if (
-        !this.selectedCell &&
-        boardCell.crateLayers === 0 &&
-        !boardCell.rope &&
-        boardCell.piece?.kind === 'bonus' &&
-        boardCell.piece.bonus !== 'sphere'
+        !this.sys.isActive() ||
+        this.isBusy ||
+        this.bridge.isInputBlocked() ||
+        this.boardState.status !== 'playing' ||
+        this.bridge.getActiveTool() ||
+        this.selectedCell ||
+        !this.settings.autoHintsEnabled ||
+        document.hidden
       ) {
-        this.attemptActivateBonus(cell);
         return;
       }
 
-      // Otherwise select cell
-      sound.click();
-      this.selectedCell = cell;
-      this.cursorCell = cell;
-      this.drawSelectionAndHints();
-    });
+      const moves = findAvailableMoves(this.boardState);
+      if (moves.length === 0) return;
 
-    window.addEventListener('keydown', this.handleKeyDown);
+      // Prefer a move that involves a goal color or bonus
+      const neededColors = new Set(
+        this.boardState.goals
+          .filter((g) => g.type === 'collect' && g.current < g.target && g.color)
+          .map((g) => g.color!),
+      );
+      const preferred =
+        moves.find((m) => {
+          const pA = this.boardState.cells[m.a.row][m.a.col].piece;
+          const pB = m.b ? this.boardState.cells[m.b.row][m.b.col].piece : null;
+          return (
+            pA?.kind === 'bonus' ||
+            pB?.kind === 'bonus' ||
+            (pA?.kind === 'normal' && neededColors.has(pA.color)) ||
+            (pB?.kind === 'normal' && neededColors.has(pB.color))
+          );
+        }) ?? moves[0];
+
+      this.hintedCells = preferred.b ? [preferred.a, preferred.b] : [preferred.a];
+      this.hintPulse.value = 0.25;
+      this.drawHintHighlight(0.75);
+
+      if (!this.reducedMotion) {
+        this.hintTween = this.tweens.add({
+          targets: this.hintPulse,
+          value: 1,
+          duration: 750,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+          onUpdate: () => this.drawHintHighlight(this.hintPulse.value),
+        });
+      }
+    });
   }
 
-  private handleKeyDown = (e: KeyboardEvent) => {
-    if (!this.scene.isActive('BoardScene') || this.isAnimating || !this.boardState || this.boardState.status !== 'playing') return;
-    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) {
-      e.preventDefault();
-      const dr = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
-      const dc = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
-      const next = {
-        row: Phaser.Math.Clamp(this.cursorCell.row + dr, 0, this.boardState.rows - 1),
-        col: Phaser.Math.Clamp(this.cursorCell.col + dc, 0, this.boardState.cols - 1),
-      };
-      if (this.selectedCell && isAdjacent(this.selectedCell, next)) {
-        const from = this.selectedCell;
-        this.selectedCell = null;
-        this.cursorCell = next;
-        this.drawSelectionAndHints();
-        this.attemptSwap(from, next);
-      } else {
-        this.cursorCell = next;
-        this.selectedCell = next;
-        this.drawSelectionAndHints();
-      }
-    } else if (e.key === 'Enter' || e.key === ' ') {
-      const cell = this.boardState.cells[this.cursorCell.row][this.cursorCell.col];
-      if (cell.piece?.kind === 'bonus' && !cell.rope && cell.crateLayers === 0) {
-        e.preventDefault();
-        this.attemptActivateBonus(this.cursorCell);
+  private drawHintHighlight(intensity: number) {
+    this.hintLayer.clear();
+    if (this.hintedCells.length === 0) return;
+    for (const pt of this.hintedCells) {
+      const x = this.originX + pt.col * this.tileSize;
+      const y = this.originY + pt.row * this.tileSize;
+      this.hintLayer.fillStyle(0xf8cf55, 0.14 + intensity * 0.14);
+      this.hintLayer.fillRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 10);
+      this.hintLayer.lineStyle(3, 0xe8a317, 0.55 + intensity * 0.4);
+      this.hintLayer.strokeRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 10);
+    }
+  }
+
+  /* === STRICT POINTER & KEYBOARD INPUT CONTRACT === */
+
+  private restorePressedSprite() {
+    if (this.pressedSprite && this.pressCell) {
+      const cell = this.boardState.cells[this.pressCell.row]?.[this.pressCell.col];
+      if (cell?.piece) {
+        this.pressedSprite.setScale(this.spriteScaleFor(cell.piece));
       }
     }
-  };
-
-  private setBusy(busy: boolean) {
-    this.isAnimating = busy;
-    this.bridge.getCallbacks().onBoardAnimationBusyChange(busy);
+    this.pressedSprite = null;
   }
 
-  private async attemptSwap(from: CellCoord, to: CellCoord) {
-    if (this.isAnimating || !this.boardState) return;
-    const res = performSwap(this.boardState, from, to);
-    const reduced = this.bridge.getProgress().settings.reducedMotion;
-    const dur = reduced ? 10 : 165;
+  private handlePointerDown(pointer: Phaser.Input.Pointer) {
+    if (this.isBusy || this.bridge.isInputBlocked() || this.boardState.status !== 'playing') return;
+    if (this.activePointerId !== null) return; // Enforce 1 active pointer at a time
 
-    if (!res.valid) {
-      sound.invalid();
-      // Bounce-back animation on invalid adjacent swap
-      const sA = this.cellSprites.get(`${from.row},${from.col}`);
-      const sB = this.cellSprites.get(`${to.row},${to.col}`);
-      if (sA && sB && isAdjacent(from, to) && !reduced) {
-        this.setBusy(true);
-        const pA = this.cellCenter(from.row, from.col);
-        const pB = this.cellCenter(to.row, to.col);
-        await Promise.all([
-          this.tweenPromise(sA, { x: (pA.x + pB.x) / 2, y: (pA.y + pB.y) / 2, duration: 95, yoyo: true }),
-          this.tweenPromise(sB, { x: (pA.x + pB.x) / 2, y: (pA.y + pB.y) / 2, duration: 95, yoyo: true }),
-        ]);
-        this.setBusy(false);
+    this.clearHint();
+    this.bridge.getCallbacks().onBoardFirstGesture();
+
+    const cell = this.pixelToCell(pointer.x, pointer.y);
+    if (!cell) {
+      if (this.selectedCell) {
+        this.selectedCell = null;
+        this.emitSelectionState();
+        this.drawOverlays();
+      }
+      this.scheduleIdleHint();
+      return;
+    }
+
+    this.activePointerId = pointer.id;
+    this.pressCell = cell;
+    this.pressX = pointer.x;
+    this.pressY = pointer.y;
+    this.gestureConsumed = false;
+    this.hoverCell = cell;
+
+    // Immediate press feedback (<50ms)
+    const boardCell = this.boardState.cells[cell.row][cell.col];
+    if (boardCell.piece && boardCell.crateLayers === 0) {
+      const sp = this.pieceSprites.get(boardCell.piece.id);
+      if (sp) {
+        this.pressedSprite = sp;
+        sp.setScale(this.spriteScaleFor(boardCell.piece) * 1.09);
+      }
+    }
+
+    if (this.bridge.getActiveTool() === 'shovel') {
+      this.drawOverlays();
+    }
+  }
+
+  private handlePointerMove(pointer: Phaser.Input.Pointer) {
+    if (this.isBusy || this.bridge.isInputBlocked() || this.boardState.status !== 'playing') return;
+
+    const hovered = this.pixelToCell(pointer.x, pointer.y);
+
+    // Passive hover preview for shovel mode on desktop
+    if (this.activePointerId === null) {
+      if (this.bridge.getActiveTool() === 'shovel' && !sameCoord(hovered, this.hoverCell)) {
+        this.hoverCell = hovered;
+        this.drawOverlays();
       }
       return;
     }
 
-    this.setBusy(true);
-    sound.swap();
+    if (pointer.id !== this.activePointerId || this.gestureConsumed || !this.pressCell) return;
 
-    // Animate swap visually first
-    const sA = this.cellSprites.get(`${from.row},${from.col}`);
-    const sB = this.cellSprites.get(`${to.row},${to.col}`);
-    if (sA && sB && !reduced) {
-      const pA = this.cellCenter(from.row, from.col);
-      const pB = this.cellCenter(to.row, to.col);
-      await Promise.all([
-        this.tweenPromise(sA, { x: pB.x, y: pB.y, duration: dur, ease: 'Cubic.easeInOut' }),
-        this.tweenPromise(sB, { x: pA.x, y: pA.y, duration: dur, ease: 'Cubic.easeInOut' }),
-      ]);
+    // Shovel never drags to swap; if pointer leaves the pressed cell, cancel visual press cleanly
+    if (this.bridge.getActiveTool() === 'shovel') {
+      this.hoverCell = hovered;
+      if (!sameCoord(hovered, this.pressCell)) {
+        this.restorePressedSprite();
+      }
+      this.drawOverlays();
+      return;
     }
 
-    await this.playResolutionSequence(res);
-    this.boardState = res.state;
-    this.rebuildVisualBoard();
-    this.setBusy(false);
-    this.bridge.getCallbacks().onBoardMoveResolved(res);
+    const dx = pointer.x - this.pressX;
+    const dy = pointer.y - this.pressY;
+    const adx = Math.abs(dx);
+    const ady = Math.abs(dy);
+    const threshold = Phaser.Math.Clamp(this.tileSize * 0.28, 12, 18);
+
+    if (Math.max(adx, ady) < threshold) return;
+
+    // Diagonal ambiguity buffer: wait until one axis clearly dominates
+    const dominant = Math.max(adx, ady);
+    const minor = Math.min(adx, ady);
+    if (minor > 4 && dominant < minor * 1.35 && dominant < threshold * 1.65) {
+      return;
+    }
+
+    const target: CellCoord =
+      adx >= ady
+        ? { row: this.pressCell.row, col: this.pressCell.col + (dx > 0 ? 1 : -1) }
+        : { row: this.pressCell.row + (dy > 0 ? 1 : -1), col: this.pressCell.col };
+
+    this.gestureConsumed = true;
+    const origin = this.pressCell;
+    this.restorePressedSprite();
+    this.selectedCell = null;
+    this.emitSelectionState();
+    this.drawOverlays();
+
+    if (
+      target.row >= 0 &&
+      target.row < this.boardState.rows &&
+      target.col >= 0 &&
+      target.col < this.boardState.cols &&
+      this.boardState.cells[target.row][target.col].active
+    ) {
+      this.trySwap(origin, target);
+    }
   }
 
-  private async attemptActivateBonus(coord: CellCoord) {
-    if (this.isAnimating || !this.boardState) return;
-    const res = activateBonusAt(this.boardState, coord);
-    if (!res.valid) return;
-    this.setBusy(true);
-    sound.bonus();
-    await this.playResolutionSequence(res);
-    this.boardState = res.state;
-    this.rebuildVisualBoard();
-    this.setBusy(false);
-    this.bridge.getCallbacks().onBoardMoveResolved(res);
+  private handlePointerUp(pointer: Phaser.Input.Pointer) {
+    if (this.activePointerId === null || pointer.id !== this.activePointerId) return;
+
+    const origin = this.pressCell;
+    const consumed = this.gestureConsumed;
+    this.restorePressedSprite();
+    this.activePointerId = null;
+    this.pressCell = null;
+    this.gestureConsumed = false;
+
+    if (consumed || !origin || this.isBusy || this.bridge.isInputBlocked() || this.boardState.status !== 'playing') {
+      return;
+    }
+
+    // Release outside the original cell cancels cleanly (never silently fires a tap on origin)
+    const releaseCell = this.pixelToCell(pointer.x, pointer.y);
+    if (!sameCoord(releaseCell, origin)) {
+      this.hoverCell = null;
+      this.drawOverlays();
+      this.scheduleIdleHint();
+      return;
+    }
+
+    this.processCellTap(origin);
   }
 
-  private async handleShovelAt(coord: CellCoord) {
-    if (this.isAnimating || !this.boardState) return;
-    if (!isValidShovelTarget(this.boardState, coord)) {
+  private handlePointerCancel() {
+    this.restorePressedSprite();
+    this.activePointerId = null;
+    this.pressCell = null;
+    this.gestureConsumed = false;
+    this.hoverCell = null;
+    this.drawOverlays();
+    this.scheduleIdleHint();
+  }
+
+  private handleKeyboardActivateCell(coord: CellCoord) {
+    if (this.isBusy || this.bridge.isInputBlocked() || this.boardState.status !== 'playing') return;
+    this.clearHint();
+    this.bridge.getCallbacks().onBoardFirstGesture();
+    this.cursorCell = coord;
+    this.processCellTap(coord);
+  }
+
+  private processCellTap(coord: CellCoord) {
+    const activeTool = this.bridge.getActiveTool();
+    if (activeTool === 'shovel') {
+      this.tryShovelAt(coord);
+      return;
+    }
+
+    const clickedCell = this.boardState.cells[coord.row]?.[coord.col];
+    if (!clickedCell || !clickedCell.active) return;
+
+    const controlMode = this.settings.controlMode;
+
+    // Case A: A cell is already selected
+    if (this.selectedCell) {
+      if (sameCoord(this.selectedCell, coord)) {
+        // Re-tapping selected cell:
+        // In quick mode, an unroped area bonus activates; sphere waits for explicit Activer button or neighbor swap.
+        if (
+          controlMode === 'quick' &&
+          clickedCell.crateLayers === 0 &&
+          !clickedCell.rope &&
+          clickedCell.piece?.kind === 'bonus' &&
+          clickedCell.piece.bonus !== 'sphere'
+        ) {
+          this.tryActivateBonus(coord);
+          return;
+        }
+        this.selectedCell = null;
+        this.emitSelectionState();
+        this.drawOverlays();
+        this.scheduleIdleHint();
+        return;
+      }
+
+      if (isAdjacent(this.selectedCell, coord)) {
+        const from = this.selectedCell;
+        this.selectedCell = null;
+        this.emitSelectionState();
+        this.drawOverlays();
+        this.trySwap(from, coord);
+        return;
+      }
+    }
+
+    // Case B: Fresh tap on a cell (not adjacent to existing selection)
+    if (clickedCell.crateLayers > 0 || clickedCell.rope || !clickedCell.piece) {
       sound.invalid();
-      this.bridge.getCallbacks().onShowToast('La petite pelle ne peut pas cibler une capsule de graines.');
+      haptics.invalid();
+      this.bridge
+        .getCallbacks()
+        .onShowToast(
+          clickedCell.crateLayers > 0
+            ? 'Aligne des pièces à côté pour briser la cagette.'
+            : 'Aligne cette pièce pour couper la corde.',
+        );
+      this.selectedCell = null;
+      this.emitSelectionState();
+      this.drawOverlays();
+      this.scheduleIdleHint();
+      return;
+    }
+
+    // Quick mode: direct tap on an area bonus activates it; Sphère selects first so dominant color is explicit!
+    if (
+      controlMode === 'quick' &&
+      clickedCell.piece.kind === 'bonus' &&
+      clickedCell.piece.bonus !== 'sphere'
+    ) {
+      this.tryActivateBonus(coord);
+      return;
+    }
+
+    // Select cell (normal piece, sphere in quick mode, or any piece/bonus in tap_select mode)
+    sound.click();
+    haptics.tap();
+    this.selectedCell = coord;
+    this.emitSelectionState();
+    this.drawOverlays();
+  }
+
+  /* === ENGINE ACTIONS === */
+
+  private trySwap(from: CellCoord, to: CellCoord) {
+    const res = performSwap(this.boardState, from, to);
+    if (!res.valid) {
+      sound.invalid();
+      haptics.invalid();
+      this.animateInvalidSwap(from, to);
+      this.scheduleIdleHint();
+      return;
+    }
+
+    sound.swap();
+    haptics.tap();
+    this.beginCommittedSequence(res);
+  }
+
+  private tryActivateBonus(coord: CellCoord) {
+    const res = activateBonusAt(this.boardState, coord);
+    if (!res.valid) {
+      sound.invalid();
+      haptics.invalid();
+      return;
+    }
+    this.selectedCell = null;
+    this.emitSelectionState();
+    this.drawOverlays();
+    sound.bonus();
+    haptics.bonus();
+    this.beginCommittedSequence(res);
+  }
+
+  private tryShovelAt(coord: CellCoord) {
+    if (this.bridge.getProgress().tools.shovel <= 0) {
+      this.bridge.getCallbacks().onShowToast('Plus de petites pelles disponibles.');
+      this.bridge.setActiveTool(null);
+      return;
+    }
+    const cell = this.boardState.cells[coord.row]?.[coord.col];
+    if (cell?.piece?.kind === 'capsule') {
+      sound.invalid();
+      haptics.invalid();
+      this.bridge.getCallbacks().onShowToast('La petite pelle protège les capsules de graines.');
       return;
     }
     const res = applyShovelTool(this.boardState, coord);
-    if (!res.valid) return;
+    if (!res.valid) {
+      sound.invalid();
+      haptics.invalid();
+      this.bridge.getCallbacks().onShowToast(res.reason ?? 'Cible invalide.');
+      return;
+    }
 
-    this.setBusy(true);
     sound.crateBreak();
-    this.bridge.setActiveTool(null);
+    haptics.match();
     this.bridge.getCallbacks().onActiveToolConsumed();
-
-    await this.playResolutionSequence(res);
-    this.boardState = res.state;
-    this.rebuildVisualBoard();
-    this.setBusy(false);
-    this.bridge.getCallbacks().onBoardMoveResolved(res, 'shovel');
+    this.hoverCell = null;
+    this.beginCommittedSequence(res, 'shovel');
   }
 
-  private async handleBreeze() {
-    if (this.isAnimating || !this.boardState || this.boardState.status !== 'playing') return;
+  private executeBreeze() {
+    if (this.isBusy || this.boardState.status !== 'playing') return;
+    if (this.bridge.getProgress().tools.breeze <= 0) {
+      this.bridge.getCallbacks().onShowToast('Plus de brises disponibles.');
+      return;
+    }
     const res = applyBreezeTool(this.boardState);
-    if (!res.valid) return;
+    if (!res.valid) {
+      sound.invalid();
+      haptics.invalid();
+      this.bridge.getCallbacks().onShowToast(res.reason ?? 'Mélange impossible.');
+      return;
+    }
 
-    this.setBusy(true);
-    sound.bonus();
-    this.bridge.getCallbacks().onShowToast('Une douce brise remélange le plateau !');
-    await this.playShuffleEffect();
-    this.boardState = res.state;
-    this.rebuildVisualBoard();
-    this.setBusy(false);
-    this.bridge.getCallbacks().onBoardMoveResolved(res, 'breeze');
+    sound.swap();
+    haptics.tap();
+    this.selectedCell = null;
+    this.emitSelectionState();
+    this.drawOverlays();
+    this.beginCommittedSequence(res, 'breeze');
   }
 
-  private async playResolutionSequence(res: MoveResult) {
-    const reduced = this.bridge.getProgress().settings.reducedMotion;
+  /* === CAUSAL WAVE PLAYBACK & CANCELLATION === */
+
+  private cancelActiveSequence() {
+    this.sequenceToken += 1;
+    this.pendingMoveResult = null;
+    for (const t of this.activeTimers) {
+      t.remove(false);
+    }
+    this.activeTimers = [];
+    if (this.tweens) {
+      this.tweens.killAll();
+    }
+    this.fxLayer?.removeAll(true);
+  }
+
+  private fastForwardToStable() {
+    if (!this.isBusy || !this.pendingMoveResult) return;
+    const res = this.pendingMoveResult;
+    this.cancelActiveSequence();
+
+    this.boardState = res.state;
+    this.reconcileSpritesWithBoardState();
+    this.isBusy = false;
+
+    const cb = this.bridge.getCallbacks();
+    cb.onBoardPresentationStep({
+      movesLeft: res.state.movesLeft,
+      goals: res.state.goals,
+      rainbowCharge: res.state.rainbowCharge,
+      rainbowCapacity: res.state.rainbowCapacity,
+      score: res.state.score,
+    });
+    cb.onBoardAnimationBusyChange(false);
+    cb.onBoardPresentationComplete(res);
+  }
+
+  private waitMs(ms: number, token: number): Promise<boolean> {
+    if (ms <= 0) return Promise.resolve(token === this.sequenceToken && this.sys.isActive());
+    return new Promise((resolve) => {
+      const timer = this.time.delayedCall(ms, () => {
+        this.activeTimers = this.activeTimers.filter((t) => t !== timer);
+        resolve(token === this.sequenceToken && this.sys.isActive());
+      });
+      this.activeTimers.push(timer);
+    });
+  }
+
+  private animateInvalidSwap(from: CellCoord, to: CellCoord) {
+    const pA = this.boardState.cells[from.row]?.[from.col]?.piece;
+    const pB = this.boardState.cells[to.row]?.[to.col]?.piece;
+    const spA = pA ? this.pieceSprites.get(pA.id) : undefined;
+    const spB = pB ? this.pieceSprites.get(pB.id) : undefined;
+    if (!spA || !spB) return;
+
+    this.isBusy = true;
+    const token = ++this.sequenceToken;
+    const posA = this.cellToPixel(from.row, from.col);
+    const posB = this.cellToPixel(to.row, to.col);
+    const dur = this.reducedMotion ? 55 : 90;
+
+    const midAX = Phaser.Math.Linear(posA.x, posB.x, 0.42);
+    const midAY = Phaser.Math.Linear(posA.y, posB.y, 0.42);
+    const midBX = Phaser.Math.Linear(posB.x, posA.x, 0.42);
+    const midBY = Phaser.Math.Linear(posB.y, posA.y, 0.42);
+
+    this.tweens.add({
+      targets: spA,
+      x: midAX,
+      y: midAY,
+      duration: dur,
+      yoyo: true,
+      ease: 'Quad.easeInOut',
+    });
+    this.tweens.add({
+      targets: spB,
+      x: midBX,
+      y: midBY,
+      duration: dur,
+      yoyo: true,
+      ease: 'Quad.easeInOut',
+      onComplete: () => {
+        if (token !== this.sequenceToken) return;
+        spA.setPosition(posA.x, posA.y);
+        spB.setPosition(posB.x, posB.y);
+        this.isBusy = false;
+      },
+    });
+  }
+
+  /**
+   * Commits authoritative state immediately, then plays causal waves smoothly.
+   */
+  private beginCommittedSequence(res: MoveResult, consumedTool?: ToolKind) {
+    this.clearHint();
+    this.selectedCell = null;
+    this.emitSelectionState();
+    this.drawOverlays();
+
+    const cb = this.bridge.getCallbacks();
+    // 1. Atomic immediate persistence & move-counter update (safe against reload mid-cascade!)
+    cb.onBoardMoveAccepted(res, consumedTool);
+
+    this.isBusy = true;
+    this.pendingMoveResult = res;
+    cb.onBoardAnimationBusyChange(true);
+
+    const token = ++this.sequenceToken;
+    void this.runCausalSequence(res, token);
+  }
+
+  private async runCausalSequence(res: MoveResult, token: number) {
+    const rm = this.reducedMotion;
+
+    // Phase 0: Swap animation
+    if (res.swapped) {
+      const [from, to] = res.swapped;
+      const pA = this.boardState.cells[from.row]?.[from.col]?.piece;
+      const pB = this.boardState.cells[to.row]?.[to.col]?.piece;
+      const spA = pA ? this.pieceSprites.get(pA.id) : undefined;
+      const spB = pB ? this.pieceSprites.get(pB.id) : undefined;
+      const posA = this.cellToPixel(from.row, from.col);
+      const posB = this.cellToPixel(to.row, to.col);
+      const swapDur = rm ? 55 : 130;
+
+      if (spA) {
+        this.tweens.add({ targets: spA, x: posB.x, y: posB.y, duration: swapDur, ease: 'Quad.easeInOut' });
+      }
+      if (spB) {
+        this.tweens.add({ targets: spB, x: posA.x, y: posA.y, duration: swapDur, ease: 'Quad.easeInOut' });
+      }
+      if (!(await this.waitMs(swapDur + 10, token))) return;
+    }
+
+    // Phase 1..N: Play every causal wave strictly in order
     for (let i = 0; i < res.waves.length; i++) {
       const wave = res.waves[i];
-      if (wave.shuffled) {
-        this.bridge.getCallbacks().onShowToast('Aucun coup disponible — mélange automatique !');
-        await this.playShuffleEffect();
-        continue;
-      }
-
-      if (wave.explosions.length > 0) sound.bonus();
-      else if (wave.damagedCrates.length > 0) sound.crateBreak();
-      else if (wave.cleared.length > 0) sound.match(i);
-
-      if (!reduced) {
-        await this.playWaveEffects(wave);
-      }
+      const ok = await this.playSingleWave(wave, i, res.state, token);
+      if (!ok) return;
     }
 
-    if (res.spawnedSphere && !reduced) {
+    // Phase Final: Floraison Multicolore Sphere Spawn
+    if (res.spawnedSphere) {
+      const { row, col, pieceId } = res.spawnedSphere;
+      const pos = this.cellToPixel(row, col);
+
+      // Remove whatever normal sprite currently occupies that cell visually
+      for (const [existingId, sp] of this.pieceSprites.entries()) {
+        if (Math.hypot(sp.x - pos.x, sp.y - pos.y) < this.tileSize * 0.35 && existingId !== pieceId) {
+          sp.destroy();
+          this.pieceSprites.delete(existingId);
+        }
+      }
+
+      const targetScale = (this.tileSize * 0.9) / 128;
+      const sphereSp = this.add
+        .image(pos.x, pos.y, 'bonus_sphere')
+        .setScale(rm ? targetScale : targetScale * 0.25)
+        .setDepth(21);
+      this.pieceLayer.add(sphereSp);
+      this.pieceSprites.set(pieceId, sphereSp);
       sound.discover();
-      const pt = this.cellCenter(res.spawnedSphere.row, res.spawnedSphere.col);
-      const ring = this.add.circle(pt.x, pt.y, 10, 0xffffff, 0.9).setStrokeStyle(4, 0xf4bb42);
-      this.fxLayer.add(ring);
-      await this.tweenPromise(ring, { scale: 4, alpha: 0, duration: 320, ease: 'Cubic.easeOut' });
-      ring.destroy();
-    }
-  }
 
-  private async playWaveEffects(wave: ResolutionWave) {
-    const anims: Promise<void>[] = [];
-
-    // Shockwaves for bonuses
-    for (const exp of wave.explosions) {
-      const pt = this.cellCenter(exp.row, exp.col);
-      const ringRadius = Math.max(this.tileSize, (exp.radius || 2) * this.tileSize * 0.95);
-      const ringColor = exp.bonus === 'sphere' ? 0xf4bb42 : exp.bonus === 'bourrasque' ? 0x5caeb4 : 0xed765c;
-      const ring = this.add.circle(pt.x, pt.y, 16, ringColor, 0.25).setStrokeStyle(5, ringColor, 0.95);
-      this.fxLayer.add(ring);
-      anims.push(
-        this.tweenPromise(ring, {
-          scale: ringRadius / 16,
-          alpha: 0,
-          duration: 240,
-          ease: 'Cubic.easeOut',
-        }).then(() => ring.destroy()),
-      );
-    }
-
-    // Pop particles for cleared pieces (lightweight, capped for mobile smoothness)
-    const maxParticles = Math.min(wave.cleared.length, 16);
-    for (let i = 0; i < maxParticles; i++) {
-      const c = wave.cleared[i];
-      const pt = this.cellCenter(c.row, c.col);
-      const colorHex =
-        c.color === 'leaf'
-          ? 0x87ba48
-          : c.color === 'berry'
-            ? 0xed5656
-            : c.color === 'drop'
-              ? 0x5caeb4
-              : c.color === 'flower'
-                ? 0xb46de6
-                : 0xf4bb42;
-      const burst = this.add.circle(pt.x, pt.y, this.tileSize * 0.28, colorHex, 0.9);
-      this.fxLayer.add(burst);
-      anims.push(
-        this.tweenPromise(burst, {
-          scale: 1.75,
-          alpha: 0,
-          duration: 190,
-          ease: 'Cubic.easeOut',
-        }).then(() => burst.destroy()),
-      );
-    }
-
-    // Crate splinters
-    for (const cr of wave.damagedCrates) {
-      const pt = this.cellCenter(cr.row, cr.col);
-      const chip = this.add.rectangle(pt.x, pt.y, 16, 12, 0xc68846).setStrokeStyle(2, 0x6b421f);
-      this.fxLayer.add(chip);
-      anims.push(
-        this.tweenPromise(chip, {
-          y: pt.y - 26,
-          angle: 140,
-          alpha: 0,
+      if (!rm) {
+        this.tweens.add({
+          targets: sphereSp,
+          scale: targetScale,
           duration: 210,
-          ease: 'Cubic.easeOut',
-        }).then(() => chip.destroy()),
-      );
+          ease: 'Back.easeOut',
+        });
+        this.spawnRingEffect(pos.x, pos.y, this.tileSize * 1.15, 0xf8cf55, 260);
+        if (!(await this.waitMs(220, token))) return;
+      } else {
+        if (!(await this.waitMs(60, token))) return;
+      }
     }
 
-    if (anims.length > 0) {
-      await Promise.all(anims);
-    } else {
-      await new Promise((r) => setTimeout(r, 120));
+    if (token !== this.sequenceToken || !this.sys.isActive()) return;
+
+    // Final authoritative sync & 1:1 sprite parity check
+    this.boardState = res.state;
+    this.pendingMoveResult = null;
+    this.reconcileSpritesWithBoardState();
+    this.isBusy = false;
+
+    const cb = this.bridge.getCallbacks();
+    cb.onBoardPresentationStep({
+      movesLeft: res.state.movesLeft,
+      goals: res.state.goals,
+      rainbowCharge: res.state.rainbowCharge,
+      rainbowCapacity: res.state.rainbowCapacity,
+      score: res.state.score,
+    });
+    cb.onBoardLiveAnnouncement(buildMoveAnnouncement(res));
+    cb.onBoardAnimationBusyChange(false);
+    cb.onBoardPresentationComplete(res);
+
+    if (res.state.status === 'playing') {
+      this.scheduleIdleHint();
     }
   }
 
-  private async playShuffleEffect() {
-    if (this.bridge.getProgress().settings.reducedMotion) return;
-    await this.tweenPromise(this.pieceLayer, { alpha: 0.25, duration: 150, yoyo: true });
-  }
+  private async playSingleWave(
+    wave: ResolutionWave,
+    waveIndex: number,
+    finalState: BoardState,
+    token: number,
+  ): Promise<boolean> {
+    const rm = this.reducedMotion;
+    const cb = this.bridge.getCallbacks();
 
-  private tweenPromise(target: object, config: Record<string, unknown>): Promise<void> {
-    return new Promise((resolve) => {
-      this.tweens.add({
-        targets: target,
-        ...config,
-        onComplete: () => resolve(),
+    // Case A: Shuffle wave (manual Breeze or free deadlock auto-shuffle)
+    if (wave.shuffled) {
+      if (waveIndex > 0) {
+        cb.onShowToast('Aucun coup disponible — mélange gratuit !');
+      }
+      sound.swap();
+
+      const moves = wave.shuffleMoves ?? [];
+      const shuffleDur = rm ? 80 : 230;
+      for (const sm of moves) {
+        const sp = this.pieceSprites.get(sm.pieceId);
+        const dest = this.cellToPixel(sm.to.row, sm.to.col);
+        if (sp) {
+          const expectedKey = textureKeyForPiece(sm.piece);
+          if (sp.texture.key !== expectedKey) sp.setTexture(expectedKey);
+          this.tweens.add({
+            targets: sp,
+            x: dest.x,
+            y: dest.y,
+            duration: shuffleDur,
+            ease: 'Cubic.easeInOut',
+          });
+        }
+      }
+      if (!(await this.waitMs(shuffleDur + 20, token))) return false;
+      cb.onBoardPresentationStep({
+        movesLeft: finalState.movesLeft,
+        goals: wave.postWaveGoals,
+        rainbowCharge: wave.postWaveRainbowCharge,
+        rainbowCapacity: finalState.rainbowCapacity,
+        score: wave.postWaveScore,
       });
+      return true;
+    }
+
+    // Step 1: Brief match highlight (anticipation)
+    if (wave.matchedCells && wave.matchedCells.length > 0 && !rm) {
+      const highlightGfx = this.add.graphics();
+      this.fxLayer.add(highlightGfx);
+      for (const pt of wave.matchedCells) {
+        const x = this.originX + pt.col * this.tileSize;
+        const y = this.originY + pt.row * this.tileSize;
+        highlightGfx.fillStyle(0xffffff, 0.34);
+        highlightGfx.fillRoundedRect(x + 3, y + 3, this.tileSize - 6, this.tileSize - 6, 8);
+      }
+      if (!(await this.waitMs(65, token))) {
+        highlightGfx.destroy();
+        return false;
+      }
+      highlightGfx.destroy();
+    }
+
+    // Step 2: Bonus explosions (exact affected cells highlight)
+    if (wave.explosions.length > 0) {
+      sound.bonus();
+      haptics.bonus();
+      for (const exp of wave.explosions) {
+        const center = this.cellToPixel(exp.row, exp.col);
+        const ringColor = exp.targetColor ? COLOR_HEX[exp.targetColor] : 0xf8cf55;
+        this.spawnAreaFlash(exp.affected, ringColor, rm ? 80 : 210);
+        if (!rm) {
+          const radiusPx = Math.max(this.tileSize * 0.9, (exp.radius + 0.5) * this.tileSize);
+          this.spawnRingEffect(center.x, center.y, radiusPx, ringColor, 240);
+        }
+      }
+    }
+
+    // Step 3: Pop & clear removed pieces
+    if (wave.cleared.length > 0) {
+      if (wave.explosions.length === 0) {
+        sound.match(waveIndex);
+        haptics.match();
+      }
+      const popDur = rm ? 55 : 110;
+      for (const cl of wave.cleared) {
+        const sp = this.pieceSprites.get(cl.pieceId);
+        if (sp) {
+          this.pieceSprites.delete(cl.pieceId);
+          this.tweens.add({
+            targets: sp,
+            scale: rm ? sp.scale * 0.65 : sp.scale * 1.24,
+            alpha: 0,
+            duration: popDur,
+            ease: 'Quad.easeOut',
+            onComplete: () => sp.destroy(),
+          });
+        }
+        if (!rm && !this.lowGraphics) {
+          const p = this.cellToPixel(cl.row, cl.col);
+          this.spawnPopParticles(p.x, p.y, cl.color ? COLOR_HEX[cl.color] : 0xf8cf55);
+        }
+      }
+    }
+
+    // Step 4: Damage crates & cut ropes
+    if (wave.damagedCrates.length > 0 || wave.cutRopes.length > 0) {
+      sound.crateBreak();
+    }
+    for (const cr of wave.damagedCrates) {
+      const k = cellKey(cr.row, cr.col);
+      const sp = this.crateSprites.get(k);
+      if (cr.remainingLayers === 1 && sp) {
+        sp.setTexture('crate_1');
+        if (!rm) {
+          this.tweens.add({
+            targets: sp,
+            scale: this.crateScale() * 1.1,
+            duration: 75,
+            yoyo: true,
+          });
+        }
+      } else if (cr.remainingLayers === 0 && sp) {
+        this.crateSprites.delete(k);
+        this.tweens.add({
+          targets: sp,
+          scale: this.crateScale() * 0.35,
+          alpha: 0,
+          duration: rm ? 55 : 120,
+          ease: 'Quad.easeIn',
+          onComplete: () => sp.destroy(),
+        });
+      }
+    }
+
+    for (const rp of wave.cutRopes) {
+      const k = cellKey(rp.row, rp.col);
+      const sp = this.ropeSprites.get(k);
+      if (sp) {
+        this.ropeSprites.delete(k);
+        this.tweens.add({
+          targets: sp,
+          scale: this.ropeScale() * 1.18,
+          alpha: 0,
+          duration: rm ? 55 : 115,
+          ease: 'Quad.easeOut',
+          onComplete: () => sp.destroy(),
+        });
+      }
+    }
+
+    // Step 5: Spawn newly created bonuses at their true deterministic anchor
+    for (const cbEvent of wave.createdBonuses) {
+      const pos = this.cellToPixel(cbEvent.row, cbEvent.col);
+      const bonusPiece: CellPiece = { id: cbEvent.pieceId, kind: 'bonus', bonus: cbEvent.bonus };
+      const targetScale = this.spriteScaleFor(bonusPiece);
+      const sp = this.add
+        .image(pos.x, pos.y, textureKeyForPiece(bonusPiece))
+        .setScale(rm ? targetScale : targetScale * 0.3)
+        .setDepth(21);
+      this.pieceLayer.add(sp);
+      this.pieceSprites.set(cbEvent.pieceId, sp);
+
+      if (!rm) {
+        this.tweens.add({
+          targets: sp,
+          scale: targetScale,
+          duration: 160,
+          ease: 'Back.easeOut',
+        });
+      }
+    }
+
+    if (
+      wave.cleared.length > 0 ||
+      wave.damagedCrates.length > 0 ||
+      wave.cutRopes.length > 0 ||
+      wave.createdBonuses.length > 0
+    ) {
+      if (!(await this.waitMs(rm ? 60 : 125, token))) return false;
+    }
+
+    // Step 6: Gravity & Refill passes (exact piece identities from GravityMove.piece!)
+    const gravityPasses = this.splitGravityPasses(wave.gravityMoves);
+    const capsuleQueue = [...wave.collectedCapsules];
+
+    for (let passIdx = 0; passIdx < gravityPasses.length; passIdx++) {
+      const passMoves = gravityPasses[passIdx];
+      let maxDropDur = 0;
+
+      for (const gm of passMoves) {
+        let sp = this.pieceSprites.get(gm.pieceId);
+        const fromPx = this.cellToPixel(gm.from.row, gm.from.col);
+        const toPx = this.cellToPixel(gm.to.row, gm.to.col);
+
+        if (!sp) {
+          sp = this.add
+            .image(fromPx.x, fromPx.y, textureKeyForPiece(gm.piece))
+            .setScale(this.spriteScaleFor(gm.piece))
+            .setDepth(20);
+          this.pieceLayer.add(sp);
+          this.pieceSprites.set(gm.pieceId, sp);
+        }
+
+        const rowDist = Math.max(1, Math.hypot(gm.to.row - gm.from.row, gm.to.col - gm.from.col));
+        const dur = rm ? 55 : Math.round(Phaser.Math.Clamp(100 + rowDist * 30, 120, 245));
+        maxDropDur = Math.max(maxDropDur, dur);
+
+        this.tweens.add({
+          targets: sp,
+          x: toPx.x,
+          y: toPx.y,
+          duration: dur,
+          ease: rm ? 'Linear' : 'Cubic.easeIn',
+        });
+      }
+
+      if (maxDropDur > 0) {
+        if (!(await this.waitMs(maxDropDur + (rm ? 8 : 18), token))) return false;
+      }
+
+      // Collect any capsules that reached the exit row during this settle pass
+      if (capsuleQueue.length > 0 && passIdx === 0) {
+        const exiting = capsuleQueue.splice(0, capsuleQueue.length);
+        sound.discover();
+        for (const cap of exiting) {
+          const sp = this.pieceSprites.get(cap.pieceId);
+          if (sp) {
+            this.pieceSprites.delete(cap.pieceId);
+            this.tweens.add({
+              targets: sp,
+              y: sp.y + this.tileSize * 0.9,
+              alpha: 0,
+              duration: rm ? 60 : 155,
+              ease: 'Quad.easeIn',
+              onComplete: () => sp.destroy(),
+            });
+          }
+        }
+        if (!(await this.waitMs(rm ? 60 : 150, token))) return false;
+      }
+    }
+
+    // Handle any remaining capsule exits (e.g. if capsule was already at exit with no gravity move)
+    if (capsuleQueue.length > 0) {
+      sound.discover();
+      for (const cap of capsuleQueue) {
+        const sp = this.pieceSprites.get(cap.pieceId);
+        if (sp) {
+          this.pieceSprites.delete(cap.pieceId);
+          this.tweens.add({
+            targets: sp,
+            y: sp.y + this.tileSize * 0.9,
+            alpha: 0,
+            duration: rm ? 60 : 150,
+            ease: 'Quad.easeIn',
+            onComplete: () => sp.destroy(),
+          });
+        }
+      }
+      if (!(await this.waitMs(rm ? 60 : 140, token))) return false;
+    }
+
+    // Step 7: Emit wave HUD progression snapshot (goals + Floraison gauge track each wave!)
+    cb.onBoardPresentationStep({
+      movesLeft: finalState.movesLeft,
+      goals: wave.postWaveGoals,
+      rainbowCharge: wave.postWaveRainbowCharge,
+      rainbowCapacity: finalState.rainbowCapacity,
+      score: wave.postWaveScore,
+    });
+
+    return await this.waitMs(rm ? 16 : 42, token);
+  }
+
+  /**
+   * Splits gravity moves into sequential passes only when a pieceId moves more than once
+   * inside the same wave (e.g. after a capsule exits at bottom and opens a cell above).
+   */
+  private splitGravityPasses(moves: GravityMove[]): GravityMove[][] {
+    if (moves.length === 0) return [];
+    const passes: GravityMove[][] = [];
+    let currentPass: GravityMove[] = [];
+    let seenIds = new Set<number>();
+
+    for (const m of moves) {
+      if (seenIds.has(m.pieceId)) {
+        passes.push(currentPass);
+        currentPass = [];
+        seenIds = new Set<number>();
+      }
+      currentPass.push(m);
+      seenIds.add(m.pieceId);
+    }
+    if (currentPass.length > 0) passes.push(currentPass);
+    return passes;
+  }
+
+  /* === LIGHTWEIGHT EFFECTS === */
+
+  private spawnPopParticles(x: number, y: number, color: number) {
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.45;
+      const dist = this.tileSize * (0.34 + Math.random() * 0.2);
+      const dot = this.add.circle(x, y, 4, color, 0.9);
+      this.fxLayer.add(dot);
+      this.tweens.add({
+        targets: dot,
+        x: x + Math.cos(angle) * dist,
+        y: y + Math.sin(angle) * dist,
+        scale: 0.2,
+        alpha: 0,
+        duration: 210,
+        ease: 'Cubic.easeOut',
+        onComplete: () => dot.destroy(),
+      });
+    }
+  }
+
+  private spawnAreaFlash(cells: CellCoord[], color: number, duration: number) {
+    const g = this.add.graphics();
+    this.fxLayer.add(g);
+    g.fillStyle(color, 0.34);
+    for (const pt of cells) {
+      const x = this.originX + pt.col * this.tileSize;
+      const y = this.originY + pt.row * this.tileSize;
+      g.fillRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 8);
+    }
+    this.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  private spawnRingEffect(x: number, y: number, targetRadius: number, color: number, duration: number) {
+    const ring = this.add.circle(x, y, this.tileSize * 0.25, color, 0.14);
+    ring.setStrokeStyle(4, color, 0.9);
+    this.fxLayer.add(ring);
+    this.tweens.add({
+      targets: ring,
+      scale: targetRadius / (this.tileSize * 0.25),
+      alpha: 0,
+      duration,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
     });
   }
 }
+
+export { COLOR_LABEL_FR };
