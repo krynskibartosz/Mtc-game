@@ -159,6 +159,10 @@ export class BoardScene extends Phaser.Scene {
   private pendingMoveResult: MoveResult | null = null;
   private activeTimers: Phaser.Time.TimerEvent[] = [];
 
+  // Tactile juice state (live bonus pulse & decaying camera trauma)
+  private elapsed = 0;
+  private cameraTrauma = 0;
+
   // Idle legal-move hint state
   private hintTimer: Phaser.Time.TimerEvent | null = null;
   private hintTween: Phaser.Tweens.Tween | null = null;
@@ -258,6 +262,43 @@ export class BoardScene extends Phaser.Scene {
 
   private get lowGraphics(): boolean {
     return this.settings.lowGraphicsQuality;
+  }
+
+  update(_time: number, delta: number) {
+    const dt = Math.min(delta, 50) / 1000;
+    this.elapsed += dt;
+
+    // Decaying camera micro-shake on heavy bonus detonations
+    if (this.cameraTrauma > 0) {
+      this.cameraTrauma = Math.max(0, this.cameraTrauma - dt * 2.8);
+      if (this.cameraTrauma > 0.01 && !this.reducedMotion) {
+        const mag = this.cameraTrauma * this.cameraTrauma * 6.5;
+        const ox = (Math.random() * 2 - 1) * mag;
+        const oy = (Math.random() * 2 - 1) * mag;
+        this.cameras.main.setScroll(ox, oy);
+      } else {
+        this.cameraTrauma = 0;
+        this.cameras.main.setScroll(0, 0);
+      }
+    }
+
+    // Subtle idle breathing shimmer on live bonus pieces so power-ups pop effortlessly
+    if (!this.isBusy && !this.reducedMotion && !this.lowGraphics && this.boardState) {
+      for (let r = 0; r < this.boardState.rows; r++) {
+        for (let c = 0; c < this.boardState.cols; c++) {
+          const piece = this.boardState.cells[r][c].piece;
+          if (!piece || piece.kind !== 'bonus') continue;
+          const sp = this.pieceSprites.get(piece.id);
+          if (!sp || sp === this.pressedSprite) continue;
+          const base = this.spriteScaleFor(piece);
+          const pulse = 1 + Math.sin(this.elapsed * 3.8 + piece.id * 0.7) * 0.042;
+          sp.setScale(base * pulse);
+          if (piece.bonus === 'sphere') {
+            sp.setAngle(Math.sin(this.elapsed * 2.2 + piece.id) * 7);
+          }
+        }
+      }
+    }
   }
 
   private handleResize(gameSize: Phaser.Structs.Size) {
@@ -908,9 +949,12 @@ export class BoardScene extends Phaser.Scene {
   private restorePressedSprite() {
     if (this.pressedSprite && this.pressCell) {
       const cell = this.boardState.cells[this.pressCell.row]?.[this.pressCell.col];
+      const pos = this.cellToPixel(this.pressCell.row, this.pressCell.col);
+      this.pressedSprite.setPosition(pos.x, pos.y).setDepth(20);
       if (cell?.piece) {
         this.pressedSprite.setScale(this.spriteScaleFor(cell.piece));
       }
+      this.pieceLayer.sort('depth');
     }
     this.pressedSprite = null;
   }
@@ -940,13 +984,14 @@ export class BoardScene extends Phaser.Scene {
     this.gestureConsumed = false;
     this.hoverCell = cell;
 
-    // Immediate press feedback (<50ms)
+    // Immediate tactile lift feedback (<16ms)
     const boardCell = this.boardState.cells[cell.row][cell.col];
     if (boardCell.piece && boardCell.crateLayers === 0) {
       const sp = this.pieceSprites.get(boardCell.piece.id);
       if (sp) {
         this.pressedSprite = sp;
-        sp.setScale(this.spriteScaleFor(boardCell.piece) * 1.09);
+        sp.setScale(this.spriteScaleFor(boardCell.piece) * 1.11).setDepth(23);
+        this.pieceLayer.sort('depth');
       }
     }
 
@@ -986,6 +1031,26 @@ export class BoardScene extends Phaser.Scene {
     const adx = Math.abs(dx);
     const ady = Math.abs(dy);
     const threshold = Phaser.Math.Clamp(this.tileSize * 0.28, 12, 18);
+
+    // Rubber-band tactile drag tracking before swap threshold triggers
+    if (this.pressedSprite && !this.reducedMotion) {
+      const basePos = this.cellToPixel(this.pressCell.row, this.pressCell.col);
+      const boardCell = this.boardState.cells[this.pressCell.row]?.[this.pressCell.col];
+      if (boardCell && !boardCell.rope) {
+        const maxPull = this.tileSize * 0.22;
+        if (adx >= ady) {
+          this.pressedSprite.setPosition(
+            basePos.x + Phaser.Math.Clamp(dx * 0.48, -maxPull, maxPull),
+            basePos.y,
+          );
+        } else {
+          this.pressedSprite.setPosition(
+            basePos.x,
+            basePos.y + Phaser.Math.Clamp(dy * 0.48, -maxPull, maxPull),
+          );
+        }
+      }
+    }
 
     if (Math.max(adx, ady) < threshold) return;
 
@@ -1217,7 +1282,7 @@ export class BoardScene extends Phaser.Scene {
       return;
     }
 
-    sound.swap();
+    sound.breeze();
     haptics.tap();
     this.selectedCell = null;
     this.emitSelectionState();
@@ -1230,6 +1295,8 @@ export class BoardScene extends Phaser.Scene {
   private cancelActiveSequence() {
     this.sequenceToken += 1;
     this.pendingMoveResult = null;
+    this.cameraTrauma = 0;
+    this.cameras?.main?.setScroll(0, 0);
     for (const t of this.activeTimers) {
       t.remove(false);
     }
@@ -1283,12 +1350,12 @@ export class BoardScene extends Phaser.Scene {
     const token = ++this.sequenceToken;
     const posA = this.cellToPixel(from.row, from.col);
     const posB = this.cellToPixel(to.row, to.col);
-    const dur = this.reducedMotion ? 55 : 90;
+    const dur = this.reducedMotion ? 55 : 88;
 
-    const midAX = Phaser.Math.Linear(posA.x, posB.x, 0.42);
-    const midAY = Phaser.Math.Linear(posA.y, posB.y, 0.42);
-    const midBX = Phaser.Math.Linear(posB.x, posA.x, 0.42);
-    const midBY = Phaser.Math.Linear(posB.y, posA.y, 0.42);
+    const midAX = Phaser.Math.Linear(posA.x, posB.x, 0.36);
+    const midAY = Phaser.Math.Linear(posA.y, posB.y, 0.36);
+    const midBX = Phaser.Math.Linear(posB.x, posA.x, 0.36);
+    const midBY = Phaser.Math.Linear(posB.y, posA.y, 0.36);
 
     this.tweens.add({
       targets: spA,
@@ -1296,7 +1363,7 @@ export class BoardScene extends Phaser.Scene {
       y: midAY,
       duration: dur,
       yoyo: true,
-      ease: 'Quad.easeInOut',
+      ease: 'Back.easeOut',
     });
     this.tweens.add({
       targets: spB,
@@ -1304,7 +1371,7 @@ export class BoardScene extends Phaser.Scene {
       y: midBY,
       duration: dur,
       yoyo: true,
-      ease: 'Quad.easeInOut',
+      ease: 'Back.easeOut',
       onComplete: () => {
         if (token !== this.sequenceToken) return;
         spA.setPosition(posA.x, posA.y);
@@ -1337,8 +1404,9 @@ export class BoardScene extends Phaser.Scene {
 
   private async runCausalSequence(res: MoveResult, token: number) {
     const rm = this.reducedMotion;
+    let prevGoals = this.boardState.goals.map((g) => ({ ...g }));
 
-    // Phase 0: Swap animation
+    // Phase 0: Crisp arced swap animation
     if (res.swapped) {
       const [from, to] = res.swapped;
       const pA = this.boardState.cells[from.row]?.[from.col]?.piece;
@@ -1347,22 +1415,36 @@ export class BoardScene extends Phaser.Scene {
       const spB = pB ? this.pieceSprites.get(pB.id) : undefined;
       const posA = this.cellToPixel(from.row, from.col);
       const posB = this.cellToPixel(to.row, to.col);
-      const swapDur = rm ? 55 : 130;
+      const swapDur = rm ? 55 : 132;
 
-      if (spA) {
-        this.tweens.add({ targets: spA, x: posB.x, y: posB.y, duration: swapDur, ease: 'Quad.easeInOut' });
+      if (spA && pA) {
+        const baseA = this.spriteScaleFor(pA);
+        spA.setDepth(23);
+        this.pieceLayer.sort('depth');
+        this.tweens.add({ targets: spA, x: posB.x, y: posB.y, duration: swapDur, ease: 'Cubic.easeOut' });
+        if (!rm) {
+          this.tweens.add({
+            targets: spA,
+            scale: baseA * 1.12,
+            duration: swapDur * 0.5,
+            yoyo: true,
+            ease: 'Sine.easeInOut',
+            onComplete: () => spA.setDepth(20),
+          });
+        }
       }
       if (spB) {
-        this.tweens.add({ targets: spB, x: posA.x, y: posA.y, duration: swapDur, ease: 'Quad.easeInOut' });
+        this.tweens.add({ targets: spB, x: posA.x, y: posA.y, duration: swapDur, ease: 'Cubic.easeOut' });
       }
-      if (!(await this.waitMs(swapDur + 10, token))) return;
+      if (!(await this.waitMs(swapDur + 8, token))) return;
     }
 
     // Phase 1..N: Play every causal wave strictly in order
     for (let i = 0; i < res.waves.length; i++) {
       const wave = res.waves[i];
-      const ok = await this.playSingleWave(wave, i, res.state, token);
+      const ok = await this.playSingleWave(wave, i, prevGoals, res.state, token);
       if (!ok) return;
+      prevGoals = wave.postWaveGoals.map((g) => ({ ...g }));
     }
 
     // Phase Final: Floraison Multicolore Sphere Spawn
@@ -1381,27 +1463,34 @@ export class BoardScene extends Phaser.Scene {
       const targetScale = (this.tileSize * 0.9) / 128;
       const sphereSp = this.add
         .image(pos.x, pos.y, 'bonus_sphere')
-        .setScale(rm ? targetScale : targetScale * 0.25)
+        .setScale(rm ? targetScale : targetScale * 0.2)
         .setDepth(21);
       this.pieceLayer.add(sphereSp);
       this.pieceSprites.set(pieceId, sphereSp);
-      sound.discover();
+      sound.sphere();
 
       if (!rm) {
         this.tweens.add({
           targets: sphereSp,
           scale: targetScale,
-          duration: 210,
+          duration: 240,
           ease: 'Back.easeOut',
         });
-        this.spawnRingEffect(pos.x, pos.y, this.tileSize * 1.15, 0xf8cf55, 260);
-        if (!(await this.waitMs(220, token))) return;
+        this.spawnRingEffect(pos.x, pos.y, this.tileSize * 1.45, 0xf8cf55, 300);
+        this.spawnComboCallout(pos.x, pos.y - this.tileSize * 0.4, 'Sphère Floraison !', '#FFE588');
+        if (!(await this.waitMs(250, token))) return;
       } else {
         if (!(await this.waitMs(60, token))) return;
       }
     }
 
     if (token !== this.sequenceToken || !this.sys.isActive()) return;
+
+    // Celebratory golden shimmer before opening the Victory Modal
+    if (res.state.status === 'won' && !rm) {
+      await this.playVictoryFlourish(token);
+      if (token !== this.sequenceToken || !this.sys.isActive()) return;
+    }
 
     // Final authoritative sync & 1:1 sprite parity check
     this.boardState = res.state;
@@ -1429,6 +1518,7 @@ export class BoardScene extends Phaser.Scene {
   private async playSingleWave(
     wave: ResolutionWave,
     waveIndex: number,
+    prevGoals: BoardState['goals'],
     finalState: BoardState,
     token: number,
   ): Promise<boolean> {
@@ -1440,10 +1530,10 @@ export class BoardScene extends Phaser.Scene {
       if (waveIndex > 0) {
         cb.onShowToast('Aucun coup disponible — mélange gratuit !');
       }
-      sound.swap();
+      sound.breeze();
 
       const moves = wave.shuffleMoves ?? [];
-      const shuffleDur = rm ? 80 : 230;
+      const shuffleDur = rm ? 80 : 250;
       for (const sm of moves) {
         const sp = this.pieceSprites.get(sm.pieceId);
         const dest = this.cellToPixel(sm.to.row, sm.to.col);
@@ -1470,128 +1560,238 @@ export class BoardScene extends Phaser.Scene {
       return true;
     }
 
-    // Step 1: Brief match highlight (anticipation)
+    // Determine which goal categories are actively advancing during this wave (for flying tokens)
+    const activeColorGoals = new Set<PieceColor>(
+      prevGoals
+        .filter((g) => g.type === 'collect' && g.current < g.target && g.color)
+        .map((g) => g.color!),
+    );
+    const wantsCrates = prevGoals.some((g) => g.type === 'crate' && g.current < g.target);
+    const wantsRopes = prevGoals.some((g) => g.type === 'rope' && g.current < g.target);
+    let spawnedGoalTokens = 0;
+
+    // Step 1: Crisp match highlight (anticipation flash)
     if (wave.matchedCells && wave.matchedCells.length > 0 && !rm) {
       const highlightGfx = this.add.graphics();
       this.fxLayer.add(highlightGfx);
       for (const pt of wave.matchedCells) {
         const x = this.originX + pt.col * this.tileSize;
         const y = this.originY + pt.row * this.tileSize;
-        highlightGfx.fillStyle(0xffffff, 0.34);
-        highlightGfx.fillRoundedRect(x + 3, y + 3, this.tileSize - 6, this.tileSize - 6, 8);
+        highlightGfx.fillStyle(0xfffbe0, 0.42);
+        highlightGfx.fillRoundedRect(x + 2, y + 2, this.tileSize - 4, this.tileSize - 4, 8);
       }
-      if (!(await this.waitMs(65, token))) {
+      if (!(await this.waitMs(60, token))) {
         highlightGfx.destroy();
         return false;
       }
       highlightGfx.destroy();
     }
 
-    // Step 2: Bonus explosions (exact affected cells highlight)
+    // Step 2: Bonus explosions (impact hitstop, camera trauma, area flash, sphere beams)
     if (wave.explosions.length > 0) {
-      sound.bonus();
+      const hasSphere = wave.explosions.some((e) => e.bonus === 'sphere' || Boolean(e.targetColor));
+      const hasHeavy = wave.explosions.some((e) => e.radius >= 2 || e.bonus === 'tempete' || e.bonus === 'sphere');
+      if (hasSphere) {
+        sound.sphere();
+      } else {
+        sound.bonus(hasHeavy);
+      }
       haptics.bonus();
+
+      // Tactile hitstop + decaying trauma micro-shake on heavy power-ups
+      if (!rm) {
+        this.cameraTrauma = Math.min(1, this.cameraTrauma + (hasHeavy ? 0.62 : 0.34));
+      }
+
       for (const exp of wave.explosions) {
         const center = this.cellToPixel(exp.row, exp.col);
         const ringColor = exp.targetColor ? COLOR_HEX[exp.targetColor] : 0xf8cf55;
-        this.spawnAreaFlash(exp.affected, ringColor, rm ? 80 : 210);
+        this.spawnAreaFlash(exp.affected, ringColor, rm ? 80 : 230);
         if (!rm) {
-          const radiusPx = Math.max(this.tileSize * 0.9, (exp.radius + 0.5) * this.tileSize);
-          this.spawnRingEffect(center.x, center.y, radiusPx, ringColor, 240);
+          const radiusPx = Math.max(this.tileSize * 1.05, (exp.radius + 0.65) * this.tileSize);
+          this.spawnRingEffect(center.x, center.y, radiusPx, ringColor, 260);
+          if (exp.bonus === 'sphere' || exp.targetColor) {
+            this.spawnSphereBeams(center.x, center.y, exp.affected, ringColor);
+          }
         }
+      }
+
+      if (!rm && hasHeavy) {
+        if (!(await this.waitMs(42, token))) return false;
       }
     }
 
-    // Step 3: Pop & clear removed pieces
+    // Step 3: Pop & clear removed pieces (converging inward when forging a bonus!)
     if (wave.cleared.length > 0) {
       if (wave.explosions.length === 0) {
         sound.match(waveIndex);
         haptics.match();
       }
-      const popDur = rm ? 55 : 110;
+      const popDur = rm ? 55 : 118;
+      let sumX = 0;
+      let sumY = 0;
+
       for (const cl of wave.cleared) {
+        const p = this.cellToPixel(cl.row, cl.col);
+        sumX += p.x;
+        sumY += p.y;
+
+        // Check if this cleared piece should converge toward a newly forged bonus anchor
+        let forgeTarget: { x: number; y: number } | null = null;
+        if (!rm && wave.createdBonuses.length > 0) {
+          for (const cbEvent of wave.createdBonuses) {
+            const dist = Math.hypot(cbEvent.row - cl.row, cbEvent.col - cl.col);
+            if (dist > 0.1 && dist <= 3.2) {
+              forgeTarget = this.cellToPixel(cbEvent.row, cbEvent.col);
+              break;
+            }
+          }
+        }
+
         const sp = this.pieceSprites.get(cl.pieceId);
         if (sp) {
           this.pieceSprites.delete(cl.pieceId);
-          this.tweens.add({
-            targets: sp,
-            scale: rm ? sp.scale * 0.65 : sp.scale * 1.24,
-            alpha: 0,
-            duration: popDur,
-            ease: 'Quad.easeOut',
-            onComplete: () => sp.destroy(),
-          });
+          if (forgeTarget) {
+            this.tweens.add({
+              targets: sp,
+              x: forgeTarget.x,
+              y: forgeTarget.y,
+              scale: sp.scale * 0.45,
+              alpha: 0.15,
+              duration: popDur,
+              ease: 'Cubic.easeIn',
+              onComplete: () => sp.destroy(),
+            });
+          } else {
+            this.tweens.add({
+              targets: sp,
+              scale: rm ? sp.scale * 0.65 : sp.scale * 1.28,
+              alpha: 0,
+              duration: popDur,
+              ease: 'Back.easeIn',
+              onComplete: () => sp.destroy(),
+            });
+          }
         }
+
+        const colorHex = cl.color ? COLOR_HEX[cl.color] : 0xf8cf55;
         if (!rm && !this.lowGraphics) {
-          const p = this.cellToPixel(cl.row, cl.col);
-          this.spawnPopParticles(p.x, p.y, cl.color ? COLOR_HEX[cl.color] : 0xf8cf55);
+          this.spawnPopParticles(p.x, p.y, colorHex);
         }
+
+        // Flying objective token toward top HUD when clearing a needed goal color
+        if (!rm && cl.color && activeColorGoals.has(cl.color) && spawnedGoalTokens < 6) {
+          spawnedGoalTokens += 1;
+          this.spawnFlyingGoalToken(p.x, p.y, `piece_${cl.color}`, colorHex, spawnedGoalTokens * 28);
+        }
+      }
+
+      // Escalating botanical combo callout for cascades & big clears
+      if (!rm && (waveIndex >= 1 || wave.cleared.length >= 6 || wave.explosions.length > 0)) {
+        const cx = sumX / wave.cleared.length;
+        const cy = sumY / wave.cleared.length;
+        const label =
+          waveIndex >= 3
+            ? `Floraison ×${waveIndex + 1} !`
+            : waveIndex === 2
+              ? 'Éclatant !'
+              : waveIndex === 1
+                ? 'Superbe !'
+                : wave.cleared.length >= 7 || wave.explosions.length > 0
+                  ? 'Magnifique !'
+                  : 'Joli !';
+        const tint = waveIndex >= 2 ? '#FFE680' : '#FFFDF2';
+        this.spawnComboCallout(cx, cy - this.tileSize * 0.25, label, tint);
       }
     }
 
-    // Step 4: Damage crates & cut ropes
-    if (wave.damagedCrates.length > 0 || wave.cutRopes.length > 0) {
+    // Step 4: Damage crates (wood splinters) & cut ropes (snapping strands)
+    if (wave.damagedCrates.length > 0) {
       sound.crateBreak();
+    }
+    if (wave.cutRopes.length > 0) {
+      sound.ropeCut();
     }
     for (const cr of wave.damagedCrates) {
       const k = cellKey(cr.row, cr.col);
       const sp = this.crateSprites.get(k);
+      const pos = this.cellToPixel(cr.row, cr.col);
+      if (!rm && !this.lowGraphics) {
+        this.spawnWoodSplinters(pos.x, pos.y);
+      }
       if (cr.remainingLayers === 1 && sp) {
         sp.setTexture('crate_1');
         if (!rm) {
           this.tweens.add({
             targets: sp,
+            x: pos.x + 4,
             scale: this.crateScale() * 1.1,
-            duration: 75,
+            duration: 55,
             yoyo: true,
+            repeat: 1,
+            onComplete: () => sp.setPosition(pos.x, pos.y),
           });
         }
       } else if (cr.remainingLayers === 0 && sp) {
         this.crateSprites.delete(k);
         this.tweens.add({
           targets: sp,
-          scale: this.crateScale() * 0.35,
+          scale: this.crateScale() * 0.3,
           alpha: 0,
-          duration: rm ? 55 : 120,
+          angle: 14,
+          duration: rm ? 55 : 130,
           ease: 'Quad.easeIn',
           onComplete: () => sp.destroy(),
         });
+        if (!rm && wantsCrates && spawnedGoalTokens < 6) {
+          spawnedGoalTokens += 1;
+          this.spawnFlyingGoalToken(pos.x, pos.y, 'crate_1', 0xc98c44, spawnedGoalTokens * 25);
+        }
       }
     }
 
     for (const rp of wave.cutRopes) {
       const k = cellKey(rp.row, rp.col);
       const sp = this.ropeSprites.get(k);
+      const pos = this.cellToPixel(rp.row, rp.col);
       if (sp) {
         this.ropeSprites.delete(k);
         this.tweens.add({
           targets: sp,
-          scale: this.ropeScale() * 1.18,
+          scale: this.ropeScale() * 1.24,
           alpha: 0,
-          duration: rm ? 55 : 115,
+          duration: rm ? 55 : 120,
           ease: 'Quad.easeOut',
           onComplete: () => sp.destroy(),
         });
       }
+      if (!rm && !this.lowGraphics) {
+        this.spawnPopParticles(pos.x, pos.y, 0xd8a657);
+      }
+      if (!rm && wantsRopes && spawnedGoalTokens < 6) {
+        spawnedGoalTokens += 1;
+        this.spawnFlyingGoalToken(pos.x, pos.y, 'rope_overlay', 0xd8a657, spawnedGoalTokens * 25);
+      }
     }
 
-    // Step 5: Spawn newly created bonuses at their true deterministic anchor
+    // Step 5: Spawn newly created bonuses with warm forge bloom
     for (const cbEvent of wave.createdBonuses) {
       const pos = this.cellToPixel(cbEvent.row, cbEvent.col);
       const bonusPiece: CellPiece = { id: cbEvent.pieceId, kind: 'bonus', bonus: cbEvent.bonus };
       const targetScale = this.spriteScaleFor(bonusPiece);
       const sp = this.add
         .image(pos.x, pos.y, textureKeyForPiece(bonusPiece))
-        .setScale(rm ? targetScale : targetScale * 0.3)
+        .setScale(rm ? targetScale : targetScale * 0.22)
         .setDepth(21);
       this.pieceLayer.add(sp);
       this.pieceSprites.set(cbEvent.pieceId, sp);
 
       if (!rm) {
+        this.spawnRingEffect(pos.x, pos.y, this.tileSize * 0.95, 0xf8cf55, 220);
         this.tweens.add({
           targets: sp,
           scale: targetScale,
-          duration: 160,
+          duration: 185,
           ease: 'Back.easeOut',
         });
       }
@@ -1603,46 +1803,67 @@ export class BoardScene extends Phaser.Scene {
       wave.cutRopes.length > 0 ||
       wave.createdBonuses.length > 0
     ) {
-      if (!(await this.waitMs(rm ? 60 : 125, token))) return false;
+      if (!(await this.waitMs(rm ? 60 : 128, token))) return false;
     }
 
-    // Step 6: Gravity & Refill passes (exact piece identities from GravityMove.piece!)
+    // Step 6: Column-staggered Gravity & Refill with damped landing squash-and-stretch!
     const gravityPasses = this.splitGravityPasses(wave.gravityMoves);
     const capsuleQueue = [...wave.collectedCapsules];
 
     for (let passIdx = 0; passIdx < gravityPasses.length; passIdx++) {
       const passMoves = gravityPasses[passIdx];
-      let maxDropDur = 0;
+      let maxTotalMs = 0;
+      let playedLandSound = false;
 
       for (const gm of passMoves) {
         let sp = this.pieceSprites.get(gm.pieceId);
         const fromPx = this.cellToPixel(gm.from.row, gm.from.col);
         const toPx = this.cellToPixel(gm.to.row, gm.to.col);
+        const baseScale = this.spriteScaleFor(gm.piece);
 
         if (!sp) {
           sp = this.add
             .image(fromPx.x, fromPx.y, textureKeyForPiece(gm.piece))
-            .setScale(this.spriteScaleFor(gm.piece))
+            .setScale(baseScale)
             .setDepth(20);
           this.pieceLayer.add(sp);
           this.pieceSprites.set(gm.pieceId, sp);
         }
 
         const rowDist = Math.max(1, Math.hypot(gm.to.row - gm.from.row, gm.to.col - gm.from.col));
-        const dur = rm ? 55 : Math.round(Phaser.Math.Clamp(100 + rowDist * 30, 120, 245));
-        maxDropDur = Math.max(maxDropDur, dur);
+        const dur = rm ? 55 : Math.round(Phaser.Math.Clamp(98 + rowDist * 28, 118, 235));
+        const stagger = rm ? 0 : Math.min(64, gm.to.col * 10);
+        maxTotalMs = Math.max(maxTotalMs, dur + stagger);
 
+        const spriteRef = sp;
         this.tweens.add({
-          targets: sp,
+          targets: spriteRef,
           x: toPx.x,
           y: toPx.y,
+          delay: stagger,
           duration: dur,
           ease: rm ? 'Linear' : 'Cubic.easeIn',
+          onComplete: () => {
+            if (rm || !spriteRef.active) return;
+            if (!playedLandSound) {
+              playedLandSound = true;
+              sound.land();
+            }
+            // Damped squash-and-stretch settle
+            spriteRef.setScale(baseScale * 1.13, baseScale * 0.87);
+            this.tweens.add({
+              targets: spriteRef,
+              scaleX: baseScale,
+              scaleY: baseScale,
+              duration: 105,
+              ease: 'Back.easeOut',
+            });
+          },
         });
       }
 
-      if (maxDropDur > 0) {
-        if (!(await this.waitMs(maxDropDur + (rm ? 8 : 18), token))) return false;
+      if (maxTotalMs > 0) {
+        if (!(await this.waitMs(maxTotalMs + (rm ? 8 : 34), token))) return false;
       }
 
       // Collect any capsules that reached the exit row during this settle pass
@@ -1652,7 +1873,13 @@ export class BoardScene extends Phaser.Scene {
         for (const cap of exiting) {
           const sp = this.pieceSprites.get(cap.pieceId);
           if (sp) {
+            const capX = sp.x;
+            const capY = sp.y;
             this.pieceSprites.delete(cap.pieceId);
+            if (!rm) {
+              this.spawnRingEffect(capX, capY, this.tileSize * 0.9, 0xf4bb42, 240);
+              this.spawnFlyingGoalToken(capX, capY, 'piece_capsule', 0xf4bb42, 0);
+            }
             this.tweens.add({
               targets: sp,
               y: sp.y + this.tileSize * 0.9,
@@ -1673,7 +1900,13 @@ export class BoardScene extends Phaser.Scene {
       for (const cap of capsuleQueue) {
         const sp = this.pieceSprites.get(cap.pieceId);
         if (sp) {
+          const capX = sp.x;
+          const capY = sp.y;
           this.pieceSprites.delete(cap.pieceId);
+          if (!rm) {
+            this.spawnRingEffect(capX, capY, this.tileSize * 0.9, 0xf4bb42, 240);
+            this.spawnFlyingGoalToken(capX, capY, 'piece_capsule', 0xf4bb42, 0);
+          }
           this.tweens.add({
             targets: sp,
             y: sp.y + this.tileSize * 0.9,
@@ -1696,7 +1929,7 @@ export class BoardScene extends Phaser.Scene {
       score: wave.postWaveScore,
     });
 
-    return await this.waitMs(rm ? 16 : 42, token);
+    return await this.waitMs(rm ? 16 : 44, token);
   }
 
   /**
@@ -1722,32 +1955,186 @@ export class BoardScene extends Phaser.Scene {
     return passes;
   }
 
-  /* === LIGHTWEIGHT EFFECTS === */
+  /* === HIGH-CRAFT BOTANICAL VFX & GAME FEEL === */
 
   private spawnPopParticles(x: number, y: number, color: number) {
-    const count = 4;
+    const count = 6;
     for (let i = 0; i < count; i++) {
-      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.45;
-      const dist = this.tileSize * (0.34 + Math.random() * 0.2);
-      const dot = this.add.circle(x, y, 4, color, 0.9);
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const dist = this.tileSize * (0.36 + Math.random() * 0.28);
+      const isHighlight = i % 2 === 0;
+      const dot = this.add.circle(x, y, isHighlight ? 4.4 : 3.2, isHighlight ? color : 0xfff8dc, 0.92);
       this.fxLayer.add(dot);
       this.tweens.add({
         targets: dot,
         x: x + Math.cos(angle) * dist,
-        y: y + Math.sin(angle) * dist,
-        scale: 0.2,
+        y: y + Math.sin(angle) * dist - 6,
+        scale: 0.15,
         alpha: 0,
-        duration: 210,
+        duration: 240,
         ease: 'Cubic.easeOut',
         onComplete: () => dot.destroy(),
       });
     }
   }
 
+  private spawnWoodSplinters(x: number, y: number) {
+    const tints = [0xd49a52, 0xa86b2d, 0xf2cfa0, 0x7b4b1e];
+    for (let i = 0; i < 6; i++) {
+      const angle = (Math.PI * 2 * i) / 6 + (Math.random() - 0.5) * 0.5;
+      const dist = this.tileSize * (0.38 + Math.random() * 0.34);
+      const chip = this.add
+        .rectangle(x, y, 7, 3.5, tints[i % tints.length], 0.95)
+        .setRotation(Math.random() * Math.PI);
+      this.fxLayer.add(chip);
+      this.tweens.add({
+        targets: chip,
+        x: x + Math.cos(angle) * dist,
+        y: y + Math.sin(angle) * dist + 14,
+        angle: chip.angle + (i % 2 === 0 ? 150 : -150),
+        alpha: 0,
+        duration: 290,
+        ease: 'Quad.easeOut',
+        onComplete: () => chip.destroy(),
+      });
+    }
+  }
+
+  private spawnSphereBeams(fromX: number, fromY: number, targets: CellCoord[], color: number) {
+    const g = this.add.graphics();
+    this.fxLayer.add(g);
+    g.lineStyle(3.5, 0xfff9d6, 0.88);
+    const maxBeams = Math.min(targets.length, 16);
+    for (let i = 0; i < maxBeams; i++) {
+      const pt = this.cellToPixel(targets[i].row, targets[i].col);
+      g.lineStyle(5, color, 0.45);
+      g.lineBetween(fromX, fromY, pt.x, pt.y);
+      g.lineStyle(2.2, 0xfffce8, 0.92);
+      g.lineBetween(fromX, fromY, pt.x, pt.y);
+    }
+    this.tweens.add({
+      targets: g,
+      alpha: 0,
+      duration: 240,
+      ease: 'Quad.easeOut',
+      onComplete: () => g.destroy(),
+    });
+  }
+
+  private spawnFlyingGoalToken(
+    startX: number,
+    startY: number,
+    textureKey: string,
+    glowColor: number,
+    delayMs: number,
+  ) {
+    const targetX = this.originX + (this.boardState.cols * this.tileSize) * 0.52 + (Math.random() - 0.5) * 44;
+    const targetY = Math.max(30, this.originY - 34);
+    const ctrlX = (startX + targetX) * 0.5 + (startX < targetX ? -46 : 46);
+    const ctrlY = Math.min(startY, targetY) - 48;
+
+    const halo = this.add.circle(startX, startY, this.tileSize * 0.24, glowColor, 0.42);
+    const icon = this.textures.exists(textureKey)
+      ? this.add.image(startX, startY, textureKey).setScale((this.tileSize * 0.48) / 128)
+      : this.add.circle(startX, startY, 7, glowColor, 1);
+
+    this.fxLayer.add([halo, icon]);
+    const progress = { t: 0 };
+
+    this.tweens.add({
+      targets: progress,
+      t: 1,
+      delay: delayMs,
+      duration: 380,
+      ease: 'Cubic.easeInOut',
+      onUpdate: () => {
+        const t = progress.t;
+        const inv = 1 - t;
+        const x = inv * inv * startX + 2 * inv * t * ctrlX + t * t * targetX;
+        const y = inv * inv * startY + 2 * inv * t * ctrlY + t * t * targetY;
+        halo.setPosition(x, y).setAlpha(0.42 * (1 - t * 0.5));
+        icon.setPosition(x, y);
+      },
+      onComplete: () => {
+        halo.destroy();
+        icon.destroy();
+        sound.goalTick();
+        if (!this.lowGraphics) {
+          this.spawnRingEffect(targetX, targetY, 18, glowColor, 160);
+        }
+      },
+    });
+  }
+
+  private spawnComboCallout(x: number, y: number, label: string, colorHex: string) {
+    const clampedX = Phaser.Math.Clamp(x, this.originX + 64, this.originX + this.boardState.cols * this.tileSize - 64);
+    const clampedY = Phaser.Math.Clamp(y, this.originY + 26, this.originY + this.boardState.rows * this.tileSize - 26);
+
+    const text = this.add
+      .text(clampedX, clampedY, label, {
+        fontFamily: 'Fraunces, Georgia, serif',
+        fontSize: '20px',
+        fontStyle: 'bold',
+        color: colorHex,
+        stroke: '#244A2C',
+        strokeThickness: 5,
+      })
+      .setOrigin(0.5)
+      .setScale(0.45);
+    this.fxLayer.add(text);
+
+    this.tweens.add({
+      targets: text,
+      scale: 1.05,
+      y: clampedY - 18,
+      duration: 210,
+      ease: 'Back.easeOut',
+      onComplete: () => {
+        this.tweens.add({
+          targets: text,
+          y: clampedY - 46,
+          alpha: 0,
+          duration: 380,
+          ease: 'Cubic.easeIn',
+          onComplete: () => text.destroy(),
+        });
+      },
+    });
+  }
+
+  private async playVictoryFlourish(token: number) {
+    const cx = this.originX + (this.boardState.cols * this.tileSize) / 2;
+    const cy = this.originY + (this.boardState.rows * this.tileSize) / 2;
+    this.spawnRingEffect(cx, cy, Math.max(this.boardState.cols, this.boardState.rows) * this.tileSize * 0.65, 0xf8cf55, 380);
+    this.spawnComboCallout(cx, cy, 'Objectifs réussis !', '#FFE98A');
+
+    if (!this.lowGraphics) {
+      const palette = [0xfff5c0, 0xf8cf55, 0x87ba48, 0xf29cb8, 0x6cd0e8];
+      for (let i = 0; i < 16; i++) {
+        const px = this.originX + Math.random() * this.boardState.cols * this.tileSize;
+        const py = this.originY + (0.3 + Math.random() * 0.6) * this.boardState.rows * this.tileSize;
+        const petal = this.add.circle(px, py, 4.5 + (i % 3), palette[i % palette.length], 0.92);
+        this.fxLayer.add(petal);
+        this.tweens.add({
+          targets: petal,
+          x: px + (Math.random() - 0.5) * 60,
+          y: py - 70 - Math.random() * 50,
+          alpha: 0,
+          scale: 0.3,
+          duration: 420,
+          delay: i * 16,
+          ease: 'Cubic.easeOut',
+          onComplete: () => petal.destroy(),
+        });
+      }
+    }
+    await this.waitMs(370, token);
+  }
+
   private spawnAreaFlash(cells: CellCoord[], color: number, duration: number) {
     const g = this.add.graphics();
     this.fxLayer.add(g);
-    g.fillStyle(color, 0.34);
+    g.fillStyle(color, 0.36);
     for (const pt of cells) {
       const x = this.originX + pt.col * this.tileSize;
       const y = this.originY + pt.row * this.tileSize;
@@ -1763,8 +2150,8 @@ export class BoardScene extends Phaser.Scene {
   }
 
   private spawnRingEffect(x: number, y: number, targetRadius: number, color: number, duration: number) {
-    const ring = this.add.circle(x, y, this.tileSize * 0.25, color, 0.14);
-    ring.setStrokeStyle(4, color, 0.9);
+    const ring = this.add.circle(x, y, this.tileSize * 0.25, color, 0.16);
+    ring.setStrokeStyle(4, color, 0.92);
     this.fxLayer.add(ring);
     this.tweens.add({
       targets: ring,

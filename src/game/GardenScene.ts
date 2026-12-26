@@ -21,9 +21,22 @@ interface LivingSpeciesEntry {
   glow?: Phaser.GameObjects.Arc;
   baseX: number;
   baseY: number;
+  baseScale: number;
   phase: number;
+  speciesId: string;
   motionStyle: WorldSpeciesPresence['motionStyle'];
   isPending: boolean;
+}
+
+interface AmbientActor {
+  obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Image;
+  kind: 'mote' | 'butterfly' | 'bee';
+  baseX: number;
+  baseY: number;
+  phase: number;
+  radiusX: number;
+  radiusY: number;
+  speed: number;
 }
 
 export class GardenScene extends Phaser.Scene {
@@ -31,7 +44,9 @@ export class GardenScene extends Phaser.Scene {
   private slotSprites = new Map<string, Phaser.GameObjects.Image>();
   private taskPins = new Map<string, Phaser.GameObjects.Container>();
   private speciesEntries = new Map<string, LivingSpeciesEntry>();
-  private ambientActors: Array<{ obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Image; baseX: number; baseY: number; phase: number; radiusX: number; radiusY: number; speed: number }> = [];
+  private ambientActors: AmbientActor[] = [];
+  private apiaryBees: AmbientActor[] = [];
+  private sunbeams: Phaser.GameObjects.Rectangle[] = [];
   private zoneVeils = new Map<string, Phaser.GameObjects.Container>();
   private lina!: Phaser.GameObjects.Image;
   private noe!: Phaser.GameObjects.Image;
@@ -44,6 +59,7 @@ export class GardenScene extends Phaser.Scene {
   private camStartY = 0;
   private longPressTimer?: Phaser.Time.TimerEvent;
   private longPressTriggered = false;
+  private hitInteractiveObject = false;
   private elapsed = 0;
 
   constructor() {
@@ -80,6 +96,7 @@ export class GardenScene extends Phaser.Scene {
       let pressedOnSlot = false;
       sprite.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
         if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        this.hitInteractiveObject = true;
         pressedOnSlot = true;
         this.longPressTriggered = false;
         const prog = this.bridge.getProgress();
@@ -123,21 +140,56 @@ export class GardenScene extends Phaser.Scene {
     this.createZoneVeil('coin_sauvage', 440, 295, 'Le coin sauvage', 'Termine le banc d’observation');
     this.createZoneVeil('petit_rucher', 1175, 315, 'Le petit rucher', 'Plante le noisetier pour ouvrir');
 
-    // Subtle warm sunlit floating motes (calm, relaxing ambiance)
-    for (let i = 0; i < 8; i++) {
-      const x = 220 + i * 175;
-      const y = 180 + ((i * 137) % 520);
-      const mote = this.add.circle(x, y, 3.2, 0xfff3c4, 0.52).setDepth(55);
+    // Warm angled morning sunbeams drifting softly across the garden canopy
+    const beamConfigs = [
+      { x: 340, y: 240, w: 120, h: 680, alpha: 0.055 },
+      { x: 860, y: 210, w: 150, h: 720, alpha: 0.05 },
+      { x: 1320, y: 260, w: 115, h: 650, alpha: 0.045 },
+    ];
+    for (const cfg of beamConfigs) {
+      const beam = this.add
+        .rectangle(cfg.x, cfg.y, cfg.w, cfg.h, 0xfff6cf, cfg.alpha)
+        .setAngle(-22)
+        .setDepth(54);
+      this.sunbeams.push(beam);
+    }
+
+    // Warm sunlit floating pollen motes
+    for (let i = 0; i < 10; i++) {
+      const x = 180 + i * 140;
+      const y = 170 + ((i * 149) % 560);
+      const mote = this.add.circle(x, y, i % 2 === 0 ? 3.4 : 2.5, 0xfff5c4, 0.56).setDepth(55);
       this.ambientActors.push({
         obj: mote,
+        kind: 'mote',
         baseX: x,
         baseY: y,
-        phase: i * 1.1,
-        radiusX: 18,
-        radiusY: 12,
-        speed: 0.7 + (i % 3) * 0.25,
+        phase: i * 1.15,
+        radiusX: 22,
+        radiusY: 14,
+        speed: 0.62 + (i % 3) * 0.22,
       });
     }
+
+    // Wandering meadow butterflies (gentle living sanctuary ambiance)
+    const butterflySpots = [
+      { x: 640, y: 630, rx: 46, ry: 22, speed: 0.58 },
+      { x: 930, y: 575, rx: 52, ry: 26, speed: 0.52 },
+      { x: 520, y: 390, rx: 42, ry: 20, speed: 0.64 },
+    ];
+    butterflySpots.forEach((spot, idx) => {
+      const bfly = this.add.image(spot.x, spot.y, 'ambient_butterfly').setScale(0.74).setAlpha(0.88).setDepth(56);
+      this.ambientActors.push({
+        obj: bfly,
+        kind: 'butterfly',
+        baseX: spot.x,
+        baseY: spot.y,
+        phase: idx * 2.1,
+        radiusX: spot.rx,
+        radiusY: spot.ry,
+        speed: spot.speed,
+      });
+    });
 
     // Camera pan & zoom controls
     this.setupCameraControls();
@@ -220,10 +272,10 @@ export class GardenScene extends Phaser.Scene {
   private createZoneVeil(zoneId: string, x: number, y: number, title: string, hint: string) {
     const container = this.add.container(x, y).setDepth(48);
     const mist = this.add.image(0, 0, 'zone_mist').setDisplaySize(520, 300).setAlpha(0.76);
-    const post = this.add.rectangle(0, 36, 14, 34, 0x7b4c22).setStrokeStyle(2.5, 0x4b2c10);
+    const post = this.add.rectangle(0, 42, 14, 34, 0x7b4c22).setStrokeStyle(2.5, 0x4b2c10);
     const plaqueBg = this.add.image(0, -4, 'zone_plaque');
     const titleText = this.add
-      .text(0, -14, title, {
+      .text(0, -17, title, {
         fontFamily: 'Fraunces, Georgia, serif',
         fontSize: '18px',
         fontStyle: 'bold',
@@ -231,7 +283,7 @@ export class GardenScene extends Phaser.Scene {
       })
       .setOrigin(0.5);
     const hintText = this.add
-      .text(0, 10, hint, {
+      .text(0, 7, hint, {
         fontFamily: 'Plus Jakarta Sans, sans-serif',
         fontSize: '12px',
         fontStyle: '600',
@@ -312,6 +364,36 @@ export class GardenScene extends Phaser.Scene {
     // Show/hide Noé once Apiary shelter (A01) is completed
     this.noe.setVisible(Boolean(progress.completedTasks['A01']));
 
+    // Sunbeams respect low-graphics setting
+    const hideAtmosphere = progress.settings.lowGraphicsQuality;
+    for (const beam of this.sunbeams) {
+      beam.setVisible(!hideAtmosphere);
+    }
+
+    // Foraging bees appear around the restored apiary & melliferous flowers
+    for (const bee of this.apiaryBees) bee.obj.destroy();
+    this.apiaryBees = [];
+    if (progress.completedTasks['A02'] || progress.completedTasks['A03']) {
+      const beeCount = progress.completedTasks['A03'] ? 4 : 2;
+      const anchorX = progress.completedTasks['A03'] ? 1165 : 1075;
+      const anchorY = progress.completedTasks['A03'] ? 335 : 415;
+      for (let i = 0; i < beeCount; i++) {
+        const bx = anchorX + (i - 1.5) * 34;
+        const by = anchorY + (i % 2 === 0 ? -18 : 22);
+        const beeImg = this.add.image(bx, by, 'ambient_bee').setScale(0.84).setDepth(57);
+        this.apiaryBees.push({
+          obj: beeImg,
+          kind: 'bee',
+          baseX: bx,
+          baseY: by,
+          phase: i * 1.55,
+          radiusX: 38 + i * 8,
+          radiusY: 18 + (i % 2) * 8,
+          speed: 1.45 + i * 0.18,
+        });
+      }
+    }
+
     // Update zone veils
     for (const [zoneId, veil] of this.zoneVeils.entries()) {
       veil.setVisible(!isZoneUnlocked(progress, zoneId));
@@ -345,6 +427,7 @@ export class GardenScene extends Phaser.Scene {
       let pressedPin = false;
       container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
         if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        this.hitInteractiveObject = true;
         pressedPin = true;
       });
       container.on('pointerout', () => {
@@ -371,7 +454,6 @@ export class GardenScene extends Phaser.Scene {
       if (!slot) return;
       const x = slot.x + presence.offsetX;
       const y = slot.y + presence.offsetY;
-      // Pending observations float slightly higher in depth so the binocular marker is always crisp
       const container = this.add.container(x, y).setDepth(presence.isPendingObservation ? 65 : 52);
 
       const obsStageKey = `world_${presence.observationId}`;
@@ -386,13 +468,12 @@ export class GardenScene extends Phaser.Scene {
       const children: Phaser.GameObjects.GameObject[] = [];
 
       if (presence.isPendingObservation) {
-        glow = this.add.circle(0, 0, 28, 0x5caeb4, 0.34);
+        glow = this.add.circle(0, 0, 29, 0x5caeb4, 0.34);
         children.push(glow);
       }
 
-      const spImg = this.add
-        .image(0, 0, textureKey)
-        .setScale(presence.isPendingObservation ? 0.84 : 0.72);
+      const baseScale = presence.isPendingObservation ? 0.84 : 0.74;
+      const spImg = this.add.image(0, 0, textureKey).setScale(baseScale);
       children.push(spImg);
 
       if (presence.isPendingObservation) {
@@ -401,11 +482,12 @@ export class GardenScene extends Phaser.Scene {
       }
 
       container.add(children);
-      container.setSize(62, 62);
+      container.setSize(64, 64);
       container.setInteractive({ useHandCursor: true });
       let pressedSpecies = false;
       container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
         if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        this.hitInteractiveObject = true;
         pressedSpecies = true;
       });
       container.on('pointerout', () => {
@@ -416,10 +498,26 @@ export class GardenScene extends Phaser.Scene {
         pressedSpecies = false;
         if (!wasPressed || this.isDragging) return;
         if (pointer.event && pointer.event.target !== this.game.canvas) return;
+
+        // Joyful tactile greeting reaction when tapping a living creature or plant
+        const isBird = presence.speciesId === 'rougegorge' || presence.speciesId === 'mesange';
         if (presence.isPendingObservation) {
           sound.discover();
+        } else if (isBird) {
+          sound.birdChirp();
         } else {
-          sound.click();
+          sound.gardenTap();
+        }
+        if (!this.bridge.getProgress().settings.reducedMotion) {
+          this.spawnMeadowRipple(container.x, container.y, presence.isPendingObservation ? 0xf8cf55 : 0x87ba48);
+          this.tweens.add({
+            targets: spImg,
+            scaleX: baseScale * 1.18,
+            scaleY: baseScale * 1.18,
+            duration: 110,
+            yoyo: true,
+            ease: 'Back.easeOut',
+          });
         }
         this.bridge
           .getCallbacks()
@@ -432,11 +530,42 @@ export class GardenScene extends Phaser.Scene {
         glow,
         baseX: x,
         baseY: y,
+        baseScale,
         phase: index * 1.15,
+        speciesId: presence.speciesId,
         motionStyle: presence.motionStyle,
         isPending: presence.isPendingObservation,
       });
     });
+  }
+
+  private spawnMeadowRipple(x: number, y: number, color = 0xfff3c4) {
+    const ring = this.add.circle(x, y, 8, color, 0.22).setDepth(68);
+    ring.setStrokeStyle(2.5, color, 0.85);
+    this.tweens.add({
+      targets: ring,
+      scale: 3.4,
+      alpha: 0,
+      duration: 420,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    if (!this.bridge.getProgress().settings.lowGraphicsQuality) {
+      for (let i = 0; i < 4; i++) {
+        const ang = (Math.PI * 2 * i) / 4 + Math.random() * 0.6;
+        const dot = this.add.circle(x, y, 3, i % 2 === 0 ? color : 0xfffbe0, 0.9).setDepth(69);
+        this.tweens.add({
+          targets: dot,
+          x: x + Math.cos(ang) * 24,
+          y: y + Math.sin(ang) * 16 - 10,
+          alpha: 0,
+          scale: 0.3,
+          duration: 380,
+          ease: 'Cubic.easeOut',
+          onComplete: () => dot.destroy(),
+        });
+      }
+    }
   }
 
   private playTaskAnimation(taskId: string, slotId: string) {
@@ -449,40 +578,54 @@ export class GardenScene extends Phaser.Scene {
     this.bridge.setLastGardenFocus({ x: slot.x, y: slot.y });
     this.cameras.main.pan(slot.x, slot.y, reduced ? 10 : 450, 'Cubic.easeOut');
 
-    // Move Lina (or Noé for apiary tasks) near the slot
+    // Move Lina (or Noé for apiary tasks) near the slot with a happy arrival hop
     const actor = task?.zoneId === 'petit_rucher' && this.noe.visible ? this.noe : this.lina;
+    const targetActorX = Phaser.Math.Clamp(slot.x - 74, 120, WORLD_W - 120);
+    const targetActorY = Phaser.Math.Clamp(slot.y + 18, 120, WORLD_H - 120);
     this.tweens.add({
       targets: actor,
-      x: Phaser.Math.Clamp(slot.x - 74, 120, WORLD_W - 120),
-      y: Phaser.Math.Clamp(slot.y + 18, 120, WORLD_H - 120),
+      x: targetActorX,
+      y: targetActorY,
       duration: reduced ? 10 : 520,
       ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (reduced) return;
+        this.tweens.add({
+          targets: actor,
+          y: targetActorY - 12,
+          duration: 140,
+          yoyo: true,
+          repeat: 1,
+          ease: 'Quad.easeOut',
+        });
+      },
     });
 
-    // Spring reveal on the transformed slot sprite
+    // Spring reveal + sunlit ring & botanical petal burst on the transformed slot sprite
     const sprite = this.slotSprites.get(slotId);
     if (sprite && !reduced) {
-      sprite.setScale(0.65);
+      sprite.setScale(0.62);
       this.tweens.add({
         targets: sprite,
         scaleX: 1,
         scaleY: 1,
-        duration: 520,
+        duration: 540,
         ease: 'Back.easeOut',
       });
 
-      // Sobriety petal/leaf sparkle burst (12 pooled circles, auto-cleaned)
+      this.spawnMeadowRipple(slot.x, slot.y, 0xf8cf55);
+
       const colors = [0xfff1d0, 0xf4bb42, 0x87ba48, 0xed765c];
-      for (let i = 0; i < 12; i++) {
-        const angle = (i * Math.PI * 2) / 12;
+      for (let i = 0; i < 14; i++) {
+        const angle = (i * Math.PI * 2) / 14;
         const p = this.add.circle(slot.x, slot.y, 5.5, colors[i % colors.length], 0.95).setDepth(70);
         this.tweens.add({
           targets: p,
-          x: slot.x + Math.cos(angle) * (54 + (i % 3) * 18),
-          y: slot.y + Math.sin(angle) * (36 + (i % 2) * 18) - 18,
+          x: slot.x + Math.cos(angle) * (58 + (i % 3) * 20),
+          y: slot.y + Math.sin(angle) * (38 + (i % 2) * 18) - 22,
           alpha: 0,
-          scale: 0.3,
-          duration: 680,
+          scale: 0.28,
+          duration: 720,
           ease: 'Cubic.easeOut',
           onComplete: () => p.destroy(),
         });
@@ -513,6 +656,7 @@ export class GardenScene extends Phaser.Scene {
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       this.isDragging = false;
+      this.hitInteractiveObject = false;
       this.dragStartX = pointer.x;
       this.dragStartY = pointer.y;
       this.camStartX = cam.scrollX;
@@ -533,9 +677,19 @@ export class GardenScene extends Phaser.Scene {
       }
     });
 
-    this.input.on('pointerup', () => {
+    this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
       if (this.isDragging) {
         this.saveCurrentCameraFocus();
+      } else if (
+        !this.hitInteractiveObject &&
+        pointer.event &&
+        pointer.event.target === this.game.canvas &&
+        !this.bridge.getProgress().settings.reducedMotion
+      ) {
+        // Gentle tactile petal ripple when tapping open meadow or footpath
+        const worldPt = cam.getWorldPoint(pointer.x, pointer.y);
+        sound.gardenTap();
+        this.spawnMeadowRipple(worldPt.x, worldPt.y, 0xfff2be);
       }
       this.time.delayedCall(20, () => {
         this.isDragging = false;
@@ -552,52 +706,113 @@ export class GardenScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
-    if (this.bridge.getProgress().settings.reducedMotion) return;
+    const settings = this.bridge.getProgress().settings;
+    if (settings.reducedMotion) return;
     const dt = Math.min(delta, 50) / 1000;
     this.elapsed += dt;
+
+    // Gentle living breathing idle on Lina & Noé
+    const breathe = Math.sin(this.elapsed * 2.1);
+    if (this.lina) {
+      this.lina.setScale(0.86 - breathe * 0.012, 0.86 + breathe * 0.018);
+    }
+    if (this.noe && this.noe.visible) {
+      const noeBreathe = Math.sin(this.elapsed * 1.9 + 1.4);
+      this.noe.setScale(0.86 - noeBreathe * 0.012, 0.86 + noeBreathe * 0.018);
+    }
+
+    // Softly drifting morning sunbeams
+    if (!settings.lowGraphicsQuality) {
+      this.sunbeams.forEach((beam, i) => {
+        beam.setAlpha(0.042 + Math.sin(this.elapsed * 0.55 + i * 1.8) * 0.018);
+      });
+    }
 
     // Gentle pin bobbing
     let idx = 0;
     for (const pin of this.taskPins.values()) {
-      pin.list[0] && ((pin.list[0] as Phaser.GameObjects.Image).y = Math.sin(this.elapsed * 3.1 + idx) * 4);
+      pin.list[0] && ((pin.list[0] as Phaser.GameObjects.Image).y = Math.sin(this.elapsed * 3.1 + idx) * 4.5);
       idx++;
     }
 
-    // Living species habitat motion (subtle, species-appropriate, calm)
+    // Species-authentic habitat behavioral loops (resting pauses, double-hops, foraging arcs, breeze wave)
     for (const entry of this.speciesEntries.values()) {
       const t = this.elapsed + entry.phase;
       if (entry.glow) {
         entry.glow.setScale(1 + Math.sin(t * 3.5) * 0.14);
       }
       switch (entry.motionStyle) {
-        case 'flutter':
-          entry.container.x = entry.baseX + Math.sin(t * 1.45) * 11;
-          entry.container.y = entry.baseY + Math.sin(t * 2.9) * 6;
-          entry.sprite.setRotation(Math.sin(t * 4.2) * 0.12);
-          break;
-        case 'buzz':
-          entry.container.x = entry.baseX + Math.cos(t * 2.1) * 9;
-          entry.container.y = entry.baseY + Math.sin(t * 3.4) * 5;
-          break;
-        case 'hop': {
-          const hop = Math.max(0, Math.sin(t * 2.4));
-          entry.container.y = entry.baseY - hop * hop * 5;
+        case 'flutter': {
+          // Graceful figure-8 flight alternating with brief resting perches
+          const restCycle = Math.sin(t * 0.55);
+          const activity = restCycle > -0.35 ? 1 : 0.15;
+          entry.container.x = entry.baseX + Math.sin(t * 1.35) * 14 * activity;
+          entry.container.y = entry.baseY + Math.sin(t * 2.7) * 7 * activity;
+          const flap = 1 - Math.abs(Math.sin(t * (activity > 0.5 ? 7.5 : 1.6))) * 0.18;
+          entry.sprite.setScale(entry.baseScale * flap, entry.baseScale);
+          entry.sprite.setRotation(Math.sin(t * 2.2) * 0.12 * activity);
           break;
         }
-        case 'crawl':
-          entry.container.x = entry.baseX + Math.sin(t * 0.85) * 4.5;
-          entry.sprite.setRotation(Math.sin(t * 1.6) * 0.05);
+        case 'buzz': {
+          entry.container.x = entry.baseX + Math.cos(t * 2.15) * 12;
+          entry.container.y = entry.baseY + Math.sin(t * 4.3) * 5.5;
+          entry.sprite.setFlipX(Math.sin(t * 2.15) > 0);
           break;
-        case 'sway':
-          entry.sprite.setRotation(Math.sin(t * 1.35) * 0.06);
+        }
+        case 'hop': {
+          // Curious double-hop followed by a calm watchful pause
+          const cycle = t % 3.6;
+          let hopY = 0;
+          if (cycle < 0.45) {
+            hopY = Math.sin((cycle / 0.45) * Math.PI) * 7.5;
+          } else if (cycle > 0.65 && cycle < 1.05) {
+            hopY = Math.sin(((cycle - 0.65) / 0.4) * Math.PI) * 5;
+          }
+          entry.container.y = entry.baseY - hopY;
+          entry.sprite.setRotation(cycle > 1.5 && cycle < 2.4 ? 0.08 : 0);
           break;
+        }
+        case 'crawl': {
+          // Stop-and-sniff rhythmic exploration
+          const step = Math.sin(t * 0.75);
+          const pauseSmooth = Math.sin(t * 0.75) * 0.8 + Math.sin(t * 1.5) * 0.2;
+          entry.container.x = entry.baseX + pauseSmooth * 6.5;
+          entry.sprite.setFlipX(Math.cos(t * 0.75) < 0);
+          entry.sprite.setRotation(Math.sin(t * 2.6) * (Math.abs(step) < 0.7 ? 0.05 : 0.01));
+          break;
+        }
+        case 'sway': {
+          // Traveling meadow breeze wave across garden plants
+          const breeze = Math.sin(this.elapsed * 1.45 + entry.baseX * 0.007);
+          entry.sprite.setRotation(breeze * 0.075);
+          break;
+        }
       }
     }
 
-    // Ambient sunlit motes
-    for (const a of this.ambientActors) {
-      a.obj.x = a.baseX + Math.cos(this.elapsed * a.speed + a.phase) * a.radiusX;
-      a.obj.y = a.baseY + Math.sin(this.elapsed * a.speed * 0.8 + a.phase) * a.radiusY;
-    }
+    // Ambient sunlit motes, wandering meadow butterflies & foraging apiary bees
+    const updateActor = (a: AmbientActor) => {
+      const t = this.elapsed * a.speed + a.phase;
+      if (a.kind === 'mote') {
+        a.obj.x = a.baseX + Math.cos(t) * a.radiusX;
+        a.obj.y = a.baseY + Math.sin(t * 0.8) * a.radiusY;
+        a.obj.setAlpha(0.32 + Math.sin(t * 1.4) * 0.24);
+      } else if (a.kind === 'butterfly') {
+        const vx = Math.cos(t);
+        a.obj.x = a.baseX + Math.sin(t) * a.radiusX;
+        a.obj.y = a.baseY + Math.sin(t * 2) * a.radiusY;
+        const img = a.obj as Phaser.GameObjects.Image;
+        img.setFlipX(vx < 0);
+        img.setScale(0.74 * (0.72 + Math.abs(Math.sin(this.elapsed * 7.2 + a.phase)) * 0.28), 0.74);
+      } else {
+        const vx = -Math.sin(t);
+        a.obj.x = a.baseX + Math.cos(t) * a.radiusX;
+        a.obj.y = a.baseY + Math.sin(t * 2) * a.radiusY;
+        (a.obj as Phaser.GameObjects.Image).setFlipX(vx < 0);
+      }
+    };
+
+    for (const a of this.ambientActors) updateActor(a);
+    for (const b of this.apiaryBees) updateActor(b);
   }
 }

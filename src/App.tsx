@@ -85,6 +85,7 @@ export default function App() {
 
   const [inTitle, setInTitle] = useState(!autostart);
   const [sceneMode, setSceneMode] = useState<'garden' | 'board'>(initialResume.sceneMode);
+  const [sceneVeilKey, setSceneVeilKey] = useState(0);
   const [activeTool, setActiveTool] = useState<ToolKind | null>(null);
   const [breezeConfirmOpen, setBreezeConfirmOpen] = useState(false);
   const [boardBusy, setBoardBusy] = useState(false);
@@ -366,9 +367,12 @@ export default function App() {
     requestPause,
   ]);
 
-  // Sync mode switches into Phaser
+  // Sync mode switches into Phaser with a brief warm sunlit crossfade veil
   const switchToMode = useCallback(
     (mode: 'garden' | 'board') => {
+      if (!progressRef.current.settings.reducedMotion) {
+        setSceneVeilKey((k) => k + 1);
+      }
       setSceneMode(mode);
       setActiveTool(null);
       setBreezeConfirmOpen(false);
@@ -883,6 +887,15 @@ export default function App() {
             <DialogueOverlay lines={dialogue} onDone={() => setDialogue(null)} />
           )}
       </div>
+
+      {/* Brief warm sunlit crossfade veil on Garden <-> Match-3 switch */}
+      {sceneVeilKey > 0 && !progress.settings.reducedMotion && (
+        <div
+          key={`veil-${sceneVeilKey}`}
+          aria-hidden="true"
+          className="pointer-events-none fixed inset-0 z-30 bg-[#FFF5D6] animate-scene-veil"
+        />
+      )}
 
       {/* Title Screen Awakening Overlay */}
       {inTitle && (

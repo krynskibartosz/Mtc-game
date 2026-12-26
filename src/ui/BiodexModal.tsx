@@ -36,9 +36,9 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
       role="dialog"
       aria-modal="true"
       aria-label="Carnet Biodex"
-      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-[#142316]/65"
+      className="fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-6 bg-[#142316]/65 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-2xl max-h-[90vh] rounded-3xl flex flex-col overflow-hidden">
+      <div className="game-panel w-full max-w-2xl max-h-[90vh] rounded-3xl flex flex-col overflow-hidden animate-modal-in">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b-2 border-[#DFC496] bg-[#F8E7C2]">
           <div>

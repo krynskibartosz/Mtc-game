@@ -181,6 +181,149 @@ input:focus-visible {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
+/* GPU-composited micro-interactions & transitions (transform/opacity only, zero backdrop-blur) */
+@keyframes backdropFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes modalPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes sunraysRotate {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes starCelebrate {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.14) rotate(5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes hudBump {
+  0% {
+    transform: scale(1);
+  }
+  42% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes speciesRevealBloom {
+  0% {
+    opacity: 0.25;
+    transform: scale(0.95);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes sceneVeilFade {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes ctaSheenSweep {
+  0%,
+  72% {
+    transform: translateX(-140%) skewX(-22deg);
+    opacity: 0;
+  }
+  80% {
+    opacity: 0.42;
+  }
+  96% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translateX(240%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.animate-backdrop-in {
+  animation: backdropFadeIn 170ms ease-out both;
+}
+
+.animate-modal-in {
+  animation: modalPopIn 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-sunrays {
+  animation: sunraysRotate 18s linear infinite;
+}
+
+.animate-star-pop {
+  animation: starCelebrate 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-hud-bump {
+  animation: hudBump 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-species-reveal {
+  animation: speciesRevealBloom 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-scene-veil {
+  animation: sceneVeilFade 240ms ease-out forwards;
+}
+
+.animate-cta-breathe {
+  position: relative;
+  overflow: hidden;
+}
+
+.animate-cta-breathe::after {
+  content: "";
+  position: absolute;
+  inset: -4px auto -4px -20%;
+  width: 44%;
+  pointer-events: none;
+  background: linear-gradient(90deg, rgba(255, 252, 232, 0) 0%, rgba(255, 252, 232, 0.55) 50%, rgba(255, 252, 232, 0) 100%);
+  animation: ctaSheenSweep 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
 /* Reduced motion compliance */
 .reduced-motion *,
 .reduced-motion *::before,

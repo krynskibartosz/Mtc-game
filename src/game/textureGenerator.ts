@@ -1515,72 +1515,136 @@ export function ensureGameTextures(scene: Phaser.Scene) {
 
   // J04: Hedgerow before / after
   make('slot_haie_before', 180, 120, (ctx) => {
-    // Sparse weathered thicket along a low wooden stake line — clearly natural & ready to replant
-    const shadow = ctx.createRadialGradient(90, 92, 10, 90, 92, 74);
-    shadow.addColorStop(0, 'rgba(30, 48, 20, 0.34)');
-    shadow.addColorStop(1, 'rgba(30, 48, 20, 0)');
+    // Soft grounded meadow shadow blending into terrain
+    const shadow = ctx.createRadialGradient(90, 94, 10, 90, 94, 78);
+    shadow.addColorStop(0, 'rgba(26, 46, 18, 0.36)');
+    shadow.addColorStop(1, 'rgba(26, 46, 18, 0)');
     ctx.fillStyle = shadow;
     ctx.beginPath();
-    ctx.ellipse(90, 92, 74, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(90, 94, 78, 22, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Small rustic wooden stakes marking the hedge border
-    ctx.fillStyle = '#9C7044';
-    ctx.strokeStyle = '#4E341A';
-    ctx.lineWidth = 2.5;
-    for (const [sx, sy] of [[42, 66], [88, 68], [134, 66]]) {
+    // Small rustic wooden stakes with sunlit left bevel
+    for (const [sx, sy] of [[40, 64], [88, 66], [136, 64]]) {
+      const wood = ctx.createLinearGradient(sx, sy, sx + 9, sy);
+      wood.addColorStop(0, '#B98A58');
+      wood.addColorStop(1, '#7D532B');
+      ctx.fillStyle = wood;
+      ctx.strokeStyle = '#4A2F15';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.roundRect(sx, sy, 8, 26, 2);
+      ctx.roundRect(sx, sy, 9, 28, 3);
       ctx.fill();
       ctx.stroke();
     }
 
-    // Layered sparse shrub foliage clusters (painterly puffs with sunlit highlights)
-    const tufts: Array<[number, number, number, string]> = [
-      [50, 78, 17, '#4F7739'],
-      [66, 82, 14, '#6A9144'],
-      [112, 82, 15, '#557E3B'],
-      [128, 76, 18, '#6B9444'],
-      [90, 84, 13, '#7C9E4C'],
+    // Painterly wild thicket clusters with radial foliage gradients
+    const tufts: Array<[number, number, number, string, string]> = [
+      [48, 78, 18, '#7DA84C', '#3F6630'],
+      [66, 82, 15, '#8EB854', '#4B7436'],
+      [112, 82, 16, '#79A249', '#3D622E'],
+      [130, 76, 19, '#8AB452', '#466F34'],
+      [90, 84, 15, '#96BF5C', '#4E7839'],
     ];
-    for (const [x, y, r, col] of tufts) {
-      ctx.fillStyle = col;
-      ctx.strokeStyle = '#2B4A22';
-      ctx.lineWidth = 2.5;
+    for (const [x, y, r, hi, lo] of tufts) {
+      const fg = ctx.createRadialGradient(x - r * 0.3, y - r * 0.35, r * 0.15, x, y, r);
+      fg.addColorStop(0, hi);
+      fg.addColorStop(1, lo);
+      ctx.fillStyle = fg;
+      ctx.strokeStyle = '#28471F';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = 'rgba(218, 238, 146, 0.35)';
+    }
+    // Tiny spontaneous grass blades at stake bases
+    ctx.strokeStyle = '#538239';
+    ctx.lineWidth = 2;
+    ctx.lineCap = 'round';
+    for (const gx of [34, 78, 102, 146]) {
       ctx.beginPath();
-      ctx.arc(x - r * 0.28, y - r * 0.28, r * 0.42, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.moveTo(gx, 96);
+      ctx.quadraticCurveTo(gx - 3, 86, gx - 6, 82);
+      ctx.moveTo(gx, 96);
+      ctx.quadraticCurveTo(gx + 3, 87, gx + 5, 83);
+      ctx.stroke();
     }
   });
 
   make('slot_haie_after', 180, 120, (ctx) => {
-    ctx.fillStyle = 'rgba(20, 42, 18, 0.28)';
+    // Soft feathered meadow shadow
+    const sh = ctx.createRadialGradient(90, 96, 12, 90, 96, 78);
+    sh.addColorStop(0, 'rgba(20, 44, 18, 0.38)');
+    sh.addColorStop(0.65, 'rgba(20, 44, 18, 0.16)');
+    sh.addColorStop(1, 'rgba(20, 44, 18, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(90, 95, 76, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(90, 96, 78, 22, 0, 0, Math.PI * 2);
     ctx.fill();
-    const puffs = [
-      [44, 72, 26, '#2E7D4A'], [74, 62, 30, '#4E9C46'], [108, 64, 30, '#3D8C46'],
-      [138, 74, 24, '#2E7D4A'], [90, 74, 26, '#87BA48'],
-    ] as const;
-    for (const [x, y, r, col] of puffs) {
+
+    // Deep shaded hedgerow under-canopy
+    const backPuffs: [number, number, number, string][] = [
+      [38, 78, 22, '#245832'], [64, 64, 28, '#286435'], [94, 58, 30, '#2B6937'],
+      [124, 65, 27, '#255D33'], [146, 78, 21, '#20512D'],
+    ];
+    for (const [x, y, r, col] of backPuffs) {
       ctx.fillStyle = col;
-      ctx.strokeStyle = '#1C4B2D';
-      ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     }
-    // White hawthorn blossoms & red berries
-    for (const [bx, by, c] of [[52, 66, '#FFF7E4'], [82, 54, '#ED765C'], [114, 58, '#FFF7E4'], [130, 72, '#ED765C']]) {
-      ctx.fillStyle = c as string;
+
+    // Layered sunlit painterly foliage tufts (no heavy outlines)
+    const midPuffs: [number, number, number, string, string][] = [
+      [44, 74, 21, '#589C43', '#2E6A36'],
+      [72, 62, 25, '#6FB049', '#387A3C'],
+      [102, 60, 26, '#76B74B', '#3B7E3D'],
+      [132, 70, 22, '#5BA044', '#2F6E37'],
+      [88, 74, 24, '#8BC654', '#4B8E40'],
+      [60, 79, 18, '#74B44B', '#3E7E3D'],
+      [118, 80, 18, '#66A746', '#357239'],
+    ];
+    for (const [x, y, r, hi, lo] of midPuffs) {
+      const g = ctx.createRadialGradient(x - r * 0.28, y - r * 0.3, 2, x, y, r);
+      g.addColorStop(0, hi);
+      g.addColorStop(1, lo);
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(bx as number, by as number, 5, 0, Math.PI * 2);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Sun-kissed leaf flecks along upper crown
+    ctx.fillStyle = 'rgba(182, 228, 108, 0.55)';
+    for (const [lx, ly, lr] of [[52, 58, 7], [76, 48, 8], [104, 46, 8], [128, 57, 6.5], [90, 62, 7]]) {
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, lr, lr * 0.58, -0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Delicate hawthorn white blossoms & warm rosehip berries
+    for (const [bx, by] of [[50, 65], [70, 54], [112, 55], [134, 68], [94, 72]]) {
+      ctx.fillStyle = '#FFF9E6';
+      for (let p = 0; p < 5; p++) {
+        const a = (p * Math.PI * 2) / 5;
+        ctx.beginPath();
+        ctx.arc(bx + Math.cos(a) * 3.2, by + Math.sin(a) * 3.2, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#F4BB42';
+      ctx.beginPath();
+      ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const [rx, ry] of [[82, 56], [87, 59], [122, 74], [127, 71], [62, 77]]) {
+      ctx.fillStyle = '#E05B45';
+      ctx.beginPath();
+      ctx.arc(rx, ry, 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFA48F';
+      ctx.beginPath();
+      ctx.arc(rx - 1, ry - 1, 1.1, 0, Math.PI * 2);
       ctx.fill();
     }
   });
@@ -1709,79 +1773,145 @@ export function ensureGameTextures(scene: Phaser.Scene) {
 
   // S01: Nettle patch before / after (never shown as trash — valued spontaneous nature!)
   make('slot_orties_before', 160, 120, (ctx) => {
-    const base = ctx.createRadialGradient(80, 90, 8, 80, 90, 56);
-    base.addColorStop(0, 'rgba(35, 62, 24, 0.34)');
-    base.addColorStop(1, 'rgba(35, 62, 24, 0)');
+    const base = ctx.createRadialGradient(80, 92, 8, 80, 92, 58);
+    base.addColorStop(0, 'rgba(30, 56, 20, 0.36)');
+    base.addColorStop(1, 'rgba(30, 56, 20, 0)');
     ctx.fillStyle = base;
     ctx.beginPath();
-    ctx.ellipse(80, 90, 56, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(80, 92, 58, 19, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Wild serrated green shoots (organic leafy cluster)
-    const shoots: Array<[number, number, number]> = [
-      [56, 78, -0.22],
-      [74, 70, -0.06],
-      [90, 74, 0.1],
-      [106, 80, 0.24],
+    // Wild serrated green shoots with sunlit watercolor gradients & central veins
+    const shoots: Array<[number, number, number, number]> = [
+      [54, 78, -0.25, 0.94],
+      [74, 68, -0.06, 1.08],
+      [92, 72, 0.12, 1.02],
+      [108, 80, 0.28, 0.9],
+      [82, 82, 0.02, 0.86],
     ];
-    for (const [x, y, rot] of shoots) {
+    for (const [x, y, rot, sc] of shoots) {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
-      ctx.fillStyle = '#4B853B';
-      ctx.strokeStyle = '#224921';
-      ctx.lineWidth = 2.5;
+      ctx.scale(sc, sc);
+      const lg = ctx.createLinearGradient(-10, -18, 10, 16);
+      lg.addColorStop(0, '#89BF4E');
+      lg.addColorStop(0.6, '#4B8A3B');
+      lg.addColorStop(1, '#2D602A');
+      ctx.fillStyle = lg;
+      ctx.strokeStyle = '#1E461F';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(0, -18);
-      ctx.lineTo(12, -4);
-      ctx.lineTo(9, 13);
+      ctx.moveTo(0, -19);
+      ctx.lineTo(12, -5);
+      ctx.lineTo(9, 12);
       ctx.lineTo(0, 17);
-      ctx.lineTo(-9, 13);
-      ctx.lineTo(-12, -4);
+      ctx.lineTo(-9, 12);
+      ctx.lineTo(-12, -5);
       ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(218, 245, 162, 0.72)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(0, 12);
       ctx.stroke();
       ctx.restore();
     }
   });
 
   make('slot_orties_after', 160, 120, (ctx) => {
-    ctx.fillStyle = 'rgba(20, 48, 18, 0.25)';
+    // Feathered wild meadow shadow
+    const sh = ctx.createRadialGradient(84, 94, 10, 84, 94, 64);
+    sh.addColorStop(0, 'rgba(20, 48, 18, 0.36)');
+    sh.addColorStop(0.65, 'rgba(20, 48, 18, 0.14)');
+    sh.addColorStop(1, 'rgba(20, 48, 18, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(80, 94, 62, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(84, 94, 64, 20, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Little protective wooden sign stake + lush nettles
-    ctx.fillStyle = '#B87C3F';
-    ctx.strokeStyle = '#543314';
-    ctx.lineWidth = 3;
-    ctx.fillRect(28, 62, 8, 34);
-    ctx.strokeRect(28, 62, 8, 34);
-    ctx.fillStyle = '#FFF1D0';
+
+    // Small weathered wooden wildlife-refuge stake
+    const postG = ctx.createLinearGradient(25, 62, 33, 62);
+    postG.addColorStop(0, '#C78E4E');
+    postG.addColorStop(1, '#7D4E21');
+    ctx.fillStyle = postG;
+    ctx.strokeStyle = '#4B2E12';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(18, 52, 28, 18, 4);
+    ctx.roundRect(26, 62, 7, 34, 2);
     ctx.fill();
     ctx.stroke();
 
-    const stems = [[60, 72, -0.15], [80, 58, 0], [102, 66, 0.14], [120, 76, 0.22], [72, 80, -0.05]];
-    for (const [x, y, rot] of stems) {
+    const signG = ctx.createLinearGradient(16, 52, 16, 70);
+    signG.addColorStop(0, '#FFF6DC');
+    signG.addColorStop(1, '#E6CFA0');
+    ctx.fillStyle = signG;
+    ctx.beginPath();
+    ctx.roundRect(16, 52, 27, 17, 4);
+    ctx.fill();
+    ctx.stroke();
+    // Tiny painted leaf emblem on sign
+    ctx.fillStyle = '#4D8E3E';
+    ctx.beginPath();
+    ctx.ellipse(29.5, 60.5, 5, 3, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Lush painterly stinging-nettle clump (organic curved botanical leaves + stems)
+    const drawNettleStalk = (bx: number, by: number, h: number, lean: number, shade: number) => {
       ctx.save();
-      ctx.translate(x, y);
-      ctx.rotate(rot);
-      ctx.fillStyle = '#3E8A42';
-      ctx.strokeStyle = '#1D4D26';
-      ctx.lineWidth = 3;
+      ctx.translate(bx, by);
+      ctx.rotate(lean);
+      ctx.strokeStyle = shade > 0 ? '#2E6630' : '#43833A';
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(0, -24);
-      ctx.lineTo(16, -6);
-      ctx.lineTo(12, 16);
-      ctx.lineTo(0, 22);
-      ctx.lineTo(-12, 16);
-      ctx.lineTo(-16, -6);
-      ctx.closePath();
-      ctx.fill();
+      ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(lean * 12, -h * 0.5, 0, -h);
       ctx.stroke();
+
+      const leafPairs = [
+        { y: -h * 0.34, s: 1.0 },
+        { y: -h * 0.64, s: 0.88 },
+        { y: -h * 0.92, s: 0.64 },
+      ];
+      for (const lp of leafPairs) {
+        for (const side of [-1, 1]) {
+          ctx.save();
+          ctx.translate(0, lp.y);
+          ctx.rotate(side * 0.72);
+          ctx.scale(lp.s, lp.s);
+          const lg = ctx.createLinearGradient(0, -14, 0, 4);
+          lg.addColorStop(0, shade > 0 ? '#79B84E' : '#8CCB57');
+          lg.addColorStop(1, shade > 0 ? '#2F6C33' : '#3C7F39');
+          ctx.fillStyle = lg;
+          ctx.beginPath();
+          ctx.moveTo(0, 2);
+          ctx.bezierCurveTo(side * 8, -2, side * 12, -10, side * 4, -18);
+          ctx.bezierCurveTo(side * 1, -12, -side * 4, -6, 0, 2);
+          ctx.closePath();
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(210, 240, 155, 0.55)';
+          ctx.lineWidth = 0.9;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(side * 3.5, -13);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
       ctx.restore();
-    }
+    };
+
+    // Back darker stalks + front sunlit stalks
+    drawNettleStalk(64, 92, 42, -0.14, 1);
+    drawNettleStalk(86, 88, 48, 0.02, 1);
+    drawNettleStalk(110, 92, 44, 0.14, 1);
+    drawNettleStalk(56, 97, 36, -0.22, 0);
+    drawNettleStalk(76, 98, 44, -0.05, 0);
+    drawNettleStalk(98, 97, 42, 0.08, 0);
+    drawNettleStalk(122, 98, 34, 0.22, 0);
   });
 
   // S02: Leaf & Wood Hedgehog Refuge before / after
@@ -1958,110 +2088,259 @@ export function ensureGameTextures(scene: Phaser.Scene) {
   });
 
   make('slot_noisetier_after', 170, 170, (ctx) => {
-    ctx.fillStyle = 'rgba(20, 42, 18, 0.3)';
+    // Soft dappled ground shadow
+    const sh = ctx.createRadialGradient(85, 145, 10, 85, 145, 62);
+    sh.addColorStop(0, 'rgba(20, 42, 18, 0.4)');
+    sh.addColorStop(0.65, 'rgba(20, 42, 18, 0.15)');
+    sh.addColorStop(1, 'rgba(20, 42, 18, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(85, 144, 58, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(85, 145, 62, 19, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Multi-stemmed hazel trunks
-    ctx.strokeStyle = '#6B421F';
-    ctx.lineWidth = 9;
-    ctx.beginPath();
-    ctx.moveTo(85, 140);
-    ctx.quadraticCurveTo(72, 108, 62, 86);
-    ctx.moveTo(85, 140);
-    ctx.quadraticCurveTo(96, 110, 108, 86);
-    ctx.moveTo(85, 140);
-    ctx.lineTo(85, 76);
-    ctx.stroke();
-    // Lush canopy
-    const puffs = [
-      [56, 76, 30, '#3C8744'], [114, 76, 30, '#2F7540'], [85, 56, 34, '#6DB046'],
-      [70, 82, 26, '#87BA48'], [100, 82, 24, '#569E42'],
-    ] as const;
-    for (const [x, y, r, col] of puffs) {
-      ctx.fillStyle = col;
-      ctx.strokeStyle = '#1E4C2B';
-      ctx.lineWidth = 3.5;
+
+    // Multi-stemmed hazel trunks with warm bark shading
+    ctx.lineCap = 'round';
+    const trunks: [number, number, number, number, number][] = [
+      [85, 142, 72, 108, 60],
+      [85, 142, 97, 110, 110],
+      [85, 142, 84, 106, 85],
+    ];
+    for (const [sx, sy, cx, cy, ex] of trunks) {
+      ctx.strokeStyle = '#563518';
+      ctx.lineWidth = 9;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.quadraticCurveTo(cx, cy, ex, 82);
+      ctx.stroke();
+      ctx.strokeStyle = '#9B6B3B';
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.moveTo(sx - 1.5, sy - 2);
+      ctx.quadraticCurveTo(cx - 1.5, cy, ex - 1, 84);
+      ctx.stroke();
+    }
+
+    // Shaded inner canopy clusters
+    for (const [x, y, r] of [[54, 78, 28], [116, 78, 28], [85, 58, 32], [85, 86, 26]]) {
+      ctx.fillStyle = '#255D32';
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     }
-    // Hazelnuts
-    for (const [nx, ny] of [[68, 72], [96, 62], [108, 84]]) {
-      ctx.fillStyle = '#D99B44';
-      ctx.strokeStyle = '#6B421F';
-      ctx.lineWidth = 2;
+
+    // Painterly sunlit layered hazel foliage puffs
+    const puffs: [number, number, number, string, string][] = [
+      [56, 74, 26, '#5EA244', '#2F6F36'],
+      [114, 74, 26, '#579A41', '#2B6834'],
+      [85, 52, 31, '#84C151', '#3E823C'],
+      [68, 80, 24, '#8ECA56', '#4A8D3F'],
+      [102, 80, 23, '#72B34B', '#38783A'],
+      [84, 68, 22, '#9AD360', '#589C43'],
+    ];
+    for (const [x, y, r, hi, lo] of puffs) {
+      const g = ctx.createRadialGradient(x - r * 0.28, y - r * 0.3, 2, x, y, r);
+      g.addColorStop(0, hi);
+      g.addColorStop(1, lo);
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(nx, ny, 5.5, 0, Math.PI * 2);
+      ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
+    }
+
+    // Golden-green crown highlight leaves
+    ctx.fillStyle = 'rgba(202, 238, 126, 0.55)';
+    for (const [lx, ly] of [[72, 42], [94, 40], [60, 62], [112, 62], [84, 58]]) {
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 8, 4.5, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Warm nestled hazelnuts in leafy cups
+    for (const [nx, ny] of [[66, 72], [98, 62], [108, 84], [78, 84]]) {
+      ctx.fillStyle = '#538E39';
+      ctx.beginPath();
+      ctx.arc(nx, ny + 1, 6.2, 0, Math.PI);
+      ctx.fill();
+      const ng = ctx.createRadialGradient(nx - 1.5, ny - 2, 1, nx, ny, 5.2);
+      ng.addColorStop(0, '#F0B65E');
+      ng.addColorStop(1, '#8B4D1C');
+      ctx.fillStyle = ng;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 4.6, 0, Math.PI * 2);
+      ctx.fill();
     }
   });
 
   // A01: Apiary Shelter before + 3 variants
   make('slot_abri_apicole_before', 210, 150, (ctx) => {
-    ctx.fillStyle = 'rgba(25, 35, 16, 0.26)';
+    // Soft feathered meadow shadow
+    const sh = ctx.createRadialGradient(105, 126, 12, 105, 126, 80);
+    sh.addColorStop(0, 'rgba(24, 38, 16, 0.34)');
+    sh.addColorStop(1, 'rgba(24, 38, 16, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(105, 126, 76, 18, 0, 0, Math.PI * 2);
+    ctx.ellipse(105, 126, 80, 20, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#8C6B4B';
-    ctx.strokeStyle = '#4B341E';
-    ctx.lineWidth = 3.5;
-    ctx.fillRect(46, 68, 12, 56);
-    ctx.strokeRect(46, 68, 12, 56);
-    ctx.fillRect(150, 74, 12, 50);
-    ctx.strokeRect(150, 74, 12, 50);
+
+    // Weathered timber posts with warm sunlit wood gradient
+    const drawPost = (x: number, y: number, w: number, h: number) => {
+      const g = ctx.createLinearGradient(x, y, x + w, y);
+      g.addColorStop(0, '#B58D62');
+      g.addColorStop(0.6, '#8F6A44');
+      g.addColorStop(1, '#6B4C2E');
+      ctx.fillStyle = g;
+      ctx.strokeStyle = '#462F19';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 3);
+      ctx.fill();
+      ctx.stroke();
+    };
+    drawPost(46, 66, 13, 58);
+    drawPost(150, 72, 13, 52);
+
+    // Slightly tilted aged crossbeam with climbing moss tuft
     ctx.save();
     ctx.translate(104, 68);
-    ctx.rotate(0.08);
-    ctx.fillRect(-64, -8, 128, 14);
-    ctx.strokeRect(-64, -8, 128, 14);
+    ctx.rotate(0.06);
+    const beam = ctx.createLinearGradient(0, -8, 0, 8);
+    beam.addColorStop(0, '#BC966C');
+    beam.addColorStop(1, '#7B5836');
+    ctx.fillStyle = beam;
+    ctx.strokeStyle = '#462F19';
+    ctx.lineWidth = 2.8;
+    ctx.beginPath();
+    ctx.roundRect(-64, -7, 128, 14, 3);
+    ctx.fill();
+    ctx.stroke();
+    // Soft moss cushion on the beam
+    ctx.fillStyle = '#6FA044';
+    ctx.beginPath();
+    ctx.ellipse(-28, -7, 15, 5, 0, Math.PI, Math.PI * 2);
+    ctx.ellipse(18, -7, 12, 4.5, 0, Math.PI, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
+
+    // Base grass & wild clover tufts anchoring posts naturally into meadow
+    for (const [tx, ty] of [[42, 122], [62, 124], [144, 123], [165, 121]]) {
+      ctx.fillStyle = '#63943F';
+      ctx.beginPath();
+      ctx.arc(tx, ty, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#8BC054';
+      ctx.beginPath();
+      ctx.arc(tx - 2, ty - 2, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
   });
 
   const drawShelterVariant = (key: string, roofCol: string, trimCol: string, greenRoof = false) => {
     make(key, 210, 150, (ctx) => {
-      ctx.fillStyle = 'rgba(20, 35, 15, 0.28)';
+      // Feathered meadow shadow
+      const sh = ctx.createRadialGradient(105, 130, 12, 105, 130, 84);
+      sh.addColorStop(0, 'rgba(20, 38, 16, 0.4)');
+      sh.addColorStop(0.65, 'rgba(20, 38, 16, 0.15)');
+      sh.addColorStop(1, 'rgba(20, 38, 16, 0)');
+      ctx.fillStyle = sh;
       ctx.beginPath();
-      ctx.ellipse(105, 130, 82, 18, 0, 0, Math.PI * 2);
+      ctx.ellipse(105, 130, 84, 19, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Back wooden fence & posts
-      ctx.fillStyle = '#B87C40';
-      ctx.strokeStyle = '#5A3615';
-      ctx.lineWidth = 3.5;
-      ctx.fillRect(42, 62, 14, 66);
-      ctx.strokeRect(42, 62, 14, 66);
-      ctx.fillRect(154, 62, 14, 66);
-      ctx.strokeRect(154, 62, 14, 66);
-      // Warm back wall slats
-      ctx.fillStyle = '#E6C28A';
-      ctx.fillRect(56, 72, 98, 48);
-      ctx.strokeRect(56, 72, 98, 48);
-      // Roof
-      ctx.fillStyle = roofCol;
+
+      // Warm planked back wall with soft eaves shadow
+      const wallG = ctx.createLinearGradient(56, 70, 56, 124);
+      wallG.addColorStop(0, '#B58955');
+      wallG.addColorStop(0.25, '#DFBC86');
+      wallG.addColorStop(1, '#CCA166');
+      ctx.fillStyle = wallG;
+      ctx.strokeStyle = '#5B3918';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
-      ctx.moveTo(24, 68);
-      ctx.lineTo(105, 22);
-      ctx.lineTo(186, 68);
+      ctx.roundRect(56, 72, 98, 50, 3);
+      ctx.fill();
+      ctx.stroke();
+      // Horizontal plank grooves
+      ctx.strokeStyle = 'rgba(92, 56, 22, 0.28)';
+      ctx.lineWidth = 1.4;
+      for (const py of [84, 96, 108]) {
+        ctx.beginPath();
+        ctx.moveTo(58, py);
+        ctx.lineTo(152, py);
+        ctx.stroke();
+      }
+
+      // Solid timber corner posts with cylindrical wood shading
+      for (const px of [42, 154]) {
+        const pg = ctx.createLinearGradient(px, 62, px + 14, 62);
+        pg.addColorStop(0, '#D49A57');
+        pg.addColorStop(0.55, '#AD7338');
+        pg.addColorStop(1, '#7A4D20');
+        ctx.fillStyle = pg;
+        ctx.strokeStyle = '#4F2F12';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.roundRect(px, 62, 14, 66, 3);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Roof eaves drop shadow onto wall
+      ctx.fillStyle = 'rgba(38, 22, 8, 0.24)';
+      ctx.fillRect(42, 66, 126, 9);
+
+      // Pitched shingle roof with gradient depth
+      const rg = ctx.createLinearGradient(105, 20, 105, 70);
+      rg.addColorStop(0, roofCol);
+      rg.addColorStop(1, '#7D4D23');
+      ctx.fillStyle = greenRoof ? roofCol : rg;
+      ctx.strokeStyle = '#4F2F12';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(22, 68);
+      ctx.lineTo(105, 20);
+      ctx.lineTo(188, 68);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Ridge trim
+
+      // Subtle shingle texture lines
+      ctx.strokeStyle = 'rgba(255, 245, 218, 0.22)';
+      ctx.lineWidth = 1.5;
+      for (const [yOff, span] of [[38, 32], [50, 54], [61, 74]]) {
+        ctx.beginPath();
+        ctx.moveTo(105 - span, yOff);
+        ctx.lineTo(105 + span, yOff);
+        ctx.stroke();
+      }
+
+      // Sunlit ridge fascia trim
       ctx.strokeStyle = trimCol;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 4.5;
+      ctx.lineCap = 'round';
       ctx.beginPath();
-      ctx.moveTo(32, 64);
-      ctx.lineTo(105, 25);
-      ctx.lineTo(178, 64);
+      ctx.moveTo(29, 64);
+      ctx.lineTo(105, 23);
+      ctx.lineTo(181, 64);
       ctx.stroke();
+
       if (greenRoof) {
         for (const [fx, fy] of [[78, 44], [105, 36], [132, 46], [92, 54], [120, 54]]) {
-          ctx.fillStyle = '#F4BB42';
+          ctx.fillStyle = '#F7C948';
           ctx.beginPath();
-          ctx.arc(fx, fy, 4, 0, Math.PI * 2);
+          ctx.arc(fx, fy, 3.8, 0, Math.PI * 2);
           ctx.fill();
         }
+      }
+
+      // Base grass tufts rooting posts into meadow
+      for (const [gx, gy] of [[39, 126], [58, 127], [150, 127], [170, 126]]) {
+        ctx.fillStyle = '#5E9841';
+        ctx.beginPath();
+        ctx.arc(gx, gy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#8BC455';
+        ctx.beginPath();
+        ctx.arc(gx - 1.5, gy - 1.8, 3, 0, Math.PI * 2);
+        ctx.fill();
       }
     });
   };
@@ -2091,25 +2370,70 @@ export function ensureGameTextures(scene: Phaser.Scene) {
   });
 
   make('slot_floraisons_after', 190, 120, (ctx) => {
-    ctx.fillStyle = '#4E9440';
+    // Soft feathered meadow foliage bed (blends organically into terrain without hard oval edges)
+    const bed = ctx.createRadialGradient(95, 76, 12, 95, 76, 82);
+    bed.addColorStop(0, 'rgba(62, 124, 52, 0.72)');
+    bed.addColorStop(0.68, 'rgba(72, 134, 58, 0.42)');
+    bed.addColorStop(1, 'rgba(72, 134, 58, 0)');
+    ctx.fillStyle = bed;
     ctx.beginPath();
-    ctx.ellipse(95, 72, 78, 36, 0, 0, Math.PI * 2);
+    ctx.ellipse(95, 76, 82, 34, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Lavender spikes & golden wildflowers
-    const spikes = [[46, 66], [64, 58], [84, 54], [106, 56], [128, 62], [144, 70], [72, 82], [116, 84]];
-    for (const [x, y] of spikes) {
-      ctx.fillStyle = '#9D6CE0';
-      ctx.strokeStyle = '#4B2A7A';
-      ctx.lineWidth = 2.5;
+
+    // Silvery-green lavender foliage tufts
+    for (const [tx, ty, r] of [[44, 78, 16], [68, 72, 18], [96, 70, 20], [124, 73, 18], [146, 80, 15], [82, 86, 16], [114, 86, 16]]) {
+      const g = ctx.createRadialGradient(tx - 3, ty - 4, 2, tx, ty, r);
+      g.addColorStop(0, '#78AD66');
+      g.addColorStop(1, '#3D6F3D');
+      ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.ellipse(x, y - 8, 7, 15, 0, 0, Math.PI * 2);
+      ctx.ellipse(tx, ty, r, r * 0.68, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.stroke();
     }
-    for (const [x, y] of [[56, 78], [94, 72], [136, 80]]) {
-      ctx.fillStyle = '#F4BB42';
+
+    // Naturalistic clustered lavender flower spikes with stems & florets
+    const spikes: [number, number, number][] = [
+      [42, 72, -0.18], [56, 65, -0.1], [70, 60, -0.05], [86, 56, 0.02],
+      [102, 58, 0.06], [118, 62, 0.1], [134, 68, 0.14], [148, 74, 0.2],
+      [64, 80, -0.08], [94, 76, 0.0], [124, 81, 0.1],
+    ];
+    for (const [x, y, tilt] of spikes) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(tilt);
+      ctx.strokeStyle = '#4B7D46';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x, y, 7, 0, Math.PI * 2);
+      ctx.moveTo(0, 8);
+      ctx.lineTo(0, -18);
+      ctx.stroke();
+      // Tiered lavender florets
+      const florets: [number, number, number, string][] = [
+        [-2.2, -7, 3.2, '#7D52C4'], [2.2, -8, 3.2, '#9267D9'],
+        [-2, -13, 3.0, '#9B72E3'], [2, -14, 2.8, '#B490F0'],
+        [0, -18.5, 2.6, '#CBB0FA'],
+      ];
+      for (const [fx, fy, fr, col] of florets) {
+        ctx.fillStyle = col;
+        ctx.beginPath();
+        ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Warm golden chamomile & coreopsis meadow blossoms nestled among lavender
+    for (const [x, y] of [[52, 82], [78, 76], [108, 74], [138, 82], [90, 88]]) {
+      ctx.fillStyle = '#F7C948';
+      for (let p = 0; p < 6; p++) {
+        const a = (p * Math.PI * 2) / 6;
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a) * 3.5, y + Math.sin(a) * 3.5, 2.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#C96D1C';
+      ctx.beginPath();
+      ctx.arc(x, y, 2.2, 0, Math.PI * 2);
       ctx.fill();
     }
   });
@@ -2598,30 +2922,84 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     ctx.fillRect(0, 0, 256, 160);
   });
 
-  make('zone_plaque', 276, 74, (ctx) => {
+  make('zone_plaque', 292, 86, (ctx) => {
     // Drop shadow
-    ctx.fillStyle = 'rgba(40, 24, 10, 0.25)';
+    ctx.fillStyle = 'rgba(34, 20, 8, 0.28)';
     ctx.beginPath();
-    ctx.roundRect(6, 10, 264, 58, 16);
+    ctx.roundRect(6, 10, 280, 68, 18);
     ctx.fill();
 
-    // Warm cream parchment board framed in carved wood
-    const bg = ctx.createLinearGradient(0, 4, 0, 64);
-    bg.addColorStop(0, '#FFFDF5');
-    bg.addColorStop(1, '#F5E4BE');
+    // Warm cream parchment board framed in carved oak wood
+    const bg = ctx.createLinearGradient(0, 4, 0, 72);
+    bg.addColorStop(0, '#FFFDF6');
+    bg.addColorStop(1, '#F3E1B9');
     ctx.fillStyle = bg;
-    ctx.strokeStyle = '#8F5A28';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#845222';
+    ctx.lineWidth = 4.2;
     ctx.beginPath();
-    ctx.roundRect(6, 4, 264, 58, 16);
+    ctx.roundRect(6, 4, 280, 68, 18);
     ctx.fill();
     ctx.stroke();
 
-    // Subtle inner golden trim
-    ctx.strokeStyle = 'rgba(244, 187, 66, 0.55)';
-    ctx.lineWidth = 2;
+    // Subtle inner golden trim with generous breathing room for 2-line French text
+    ctx.strokeStyle = 'rgba(232, 174, 52, 0.58)';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(12, 10, 252, 46, 11);
+    ctx.roundRect(13, 11, 266, 54, 12);
     ctx.stroke();
+
+    // Tiny botanical leaf flourishes on left & right inner edges
+    for (const [lx, dir] of [[24, 1], [268, -1]]) {
+      ctx.save();
+      ctx.translate(lx, 38);
+      ctx.scale(dir, 1);
+      ctx.fillStyle = '#6FA642';
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 5.5, 2.8, -0.5, 0, Math.PI * 2);
+      ctx.ellipse(0, 4, 5.5, 2.8, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  });
+
+  // Delicate ambient meadow butterfly for living garden atmosphere
+  make('ambient_butterfly', 32, 26, (ctx) => {
+    ctx.fillStyle = '#F7B73B';
+    ctx.strokeStyle = '#6E3C12';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(10, 10, 7.5, 5.5, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(22, 10, 7.5, 5.5, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#FFF0B8';
+    ctx.beginPath();
+    ctx.ellipse(11, 17, 5, 4, 0.35, 0, Math.PI * 2);
+    ctx.ellipse(21, 17, 5, 4, -0.35, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#3B2312';
+    ctx.beginPath();
+    ctx.ellipse(16, 13, 1.8, 6.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Tiny ambient foraging honeybee for restored meadow & apiary
+  make('ambient_bee', 24, 20, (ctx) => {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    ctx.beginPath();
+    ctx.ellipse(10, 6, 4.5, 2.8, -0.4, 0, Math.PI * 2);
+    ctx.ellipse(15, 6, 4.5, 2.8, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#F4BB3A';
+    ctx.strokeStyle = '#3A220A';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(12, 12, 6.5, 4.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#2E1B08';
+    ctx.fillRect(10, 8.2, 2, 7.6);
+    ctx.fillRect(14, 8.5, 1.8, 7);
   });
 }

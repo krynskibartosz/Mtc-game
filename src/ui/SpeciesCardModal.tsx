@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { Binoculars, CheckCircle2, BookOpen, X } from 'lucide-react';
 import { SPECIES_BY_ID } from '../data/species';
 import { SpeciesIllustration } from '../assets/speciesArt';
+import { sound } from '../game/sound';
 import { useDialogFocusTrap } from './useDialogFocusTrap';
 
 interface SpeciesCardModalProps {
@@ -15,8 +16,8 @@ interface SpeciesCardModalProps {
 
 /**
  * Two-beat voluntary wildlife encounter card:
- * 1) Short live observation vignette in the garden — player can explicitly reveal
- *    OR dismiss ("Plus tard" / X / Escape) without recording or blocking progression.
+ * 1) Short live observation vignette in the garden framed by subtle naturalist viewfinder marks —
+ *    player can explicitly reveal OR dismiss ("Plus tard" / X / Escape) without recording or blocking.
  * 2) Reveals the illustrated Biodex species card with verified fact once voluntarily confirmed.
  */
 export function SpeciesCardModal({
@@ -36,6 +37,7 @@ export function SpeciesCardModal({
   const obs = sp.game.observations.find((o) => o.id === observationId) ?? sp.game.observations[0];
 
   const handleReveal = () => {
+    sound.shutter();
     onConfirmReveal();
     setRevealed(true);
   };
@@ -46,9 +48,9 @@ export function SpeciesCardModal({
       role="dialog"
       aria-modal="true"
       aria-label={revealed ? `Carte Biodex : ${sp.commonName}` : `Observation : ${obs.title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-sm rounded-3xl overflow-hidden">
+      <div className="game-panel w-full max-w-sm rounded-3xl overflow-hidden animate-modal-in">
         {/* Top banner with explicit close control */}
         <div className="relative px-4 py-3 bg-gradient-to-r from-[#F4BB42] via-[#F9CF66] to-[#F4BB42] border-b-2 border-[#A56B35] flex items-center justify-center gap-2 text-[#3A2207]">
           <Binoculars className="w-5 h-5" />
@@ -70,8 +72,21 @@ export function SpeciesCardModal({
         </div>
 
         <div className="p-5 space-y-4 text-center">
-          <div className="rounded-2xl overflow-hidden border-2 border-[#C8A874] aspect-[4/3] w-full">
+          <div
+            className={`relative rounded-2xl overflow-hidden border-2 border-[#C8A874] aspect-[4/3] w-full ${
+              revealed ? 'animate-species-reveal' : ''
+            }`}
+          >
             <SpeciesIllustration speciesId={sp.id} observationId={obs.id} discovered={revealed} />
+            {/* Subtle Alba-inspired botanical viewfinder corner brackets before reveal */}
+            {!revealed && (
+              <div aria-hidden="true" className="pointer-events-none absolute inset-3">
+                <span className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[#FFF8E4]/90 rounded-tl-sm" />
+                <span className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[#FFF8E4]/90 rounded-tr-sm" />
+                <span className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-[#FFF8E4]/90 rounded-bl-sm" />
+                <span className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-[#FFF8E4]/90 rounded-br-sm" />
+              </div>
+            )}
           </div>
 
           {!revealed ? (

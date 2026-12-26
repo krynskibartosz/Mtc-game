@@ -3,10 +3,10 @@ import { GENERATED_IMAGES } from '../data/assetManifest';
 
 /**
  * Cohesive naturalist botanical & wildlife plates for all 12 real BIODEX species.
- * - Featured species (Paon-du-jour adult & caterpillar stage, Pâquerette, Coccinelle,
- *   Rougegorge, Abeille mellifère) render full-bleed hand-painted gouache/watercolor plates.
- * - Remaining species render richly shaded painterly multi-stop SVG botanical plates
- *   sharing the exact same upper-left morning sunlight, sage foliage bokeh, and warm palette.
+ * - 11 of 12 species (12 plates including Paon-du-jour adult & caterpillar stages)
+ *   render full-bleed hand-painted gouache/watercolor plates.
+ * - Ortie commune renders a richly detailed sunlit multi-layered botanical plate
+ *   sharing the exact same upper-left morning sunlight, dew highlights, and sage foliage bokeh.
  * - Supports full color (discovered) and calm sepia field-notebook silhouette (undiscovered).
  */
 
@@ -20,6 +20,12 @@ function getPaintedPlateSrc(speciesId: string, observationId?: string): string |
   if (speciesId === 'coccinelle') return GENERATED_IMAGES.speciesCoccinelle;
   if (speciesId === 'rougegorge') return GENERATED_IMAGES.speciesRougegorge;
   if (speciesId === 'abeille_mellifere') return GENERATED_IMAGES.speciesAbeille;
+  if (speciesId === 'herisson') return GENERATED_IMAGES.speciesHerisson;
+  if (speciesId === 'mesange') return GENERATED_IMAGES.speciesMesange;
+  if (speciesId === 'osmie') return GENERATED_IMAGES.speciesOsmie;
+  if (speciesId === 'bourdon') return GENERATED_IMAGES.speciesBourdon;
+  if (speciesId === 'trefle_pres') return GENERATED_IMAGES.speciesTrefle;
+  if (speciesId === 'noisetier') return GENERATED_IMAGES.speciesNoisetier;
   return null;
 }
 
@@ -53,7 +59,7 @@ export function SpeciesIllustration({
           aria-hidden="true"
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
-          className={`w-full h-full object-cover scale-[1.07] transition-all duration-300 ${
+          className={`w-full h-full object-cover scale-[1.11] transition-all duration-300 ${
             discovered ? '' : 'grayscale sepia brightness-[0.42] contrast-110 opacity-45'
           }`}
         />
@@ -227,49 +233,186 @@ export function SpeciesIllustration({
 
           {speciesId === 'ortie' && (
             <g>
-              <ellipse cx="120" cy="164" rx="52" ry="9" fill="#23471E" opacity="0.26" />
-              {/* Main upright quadrangular nettle stem + side shoots */}
-              <path d="M120 168 Q118 102 120 26" stroke="#2D6931" strokeWidth="6" strokeLinecap="round" fill="none" />
-              <path d="M120 132 Q94 118 76 116 M120 132 Q146 118 164 116" stroke="#367738" strokeWidth="3.5" fill="none" />
-              {/* Hanging green flower catkins */}
-              {[84, 114].map((y, idx) => (
-                <g key={idx} opacity="0.88">
-                  <path d={`M118 ${y} Q98 ${y + 8} 88 ${y + 18}`} stroke="#6FA84B" strokeWidth="2.2" fill="none" />
-                  <path d={`M122 ${y} Q142 ${y + 8} 152 ${y + 18}`} stroke="#6FA84B" strokeWidth="2.2" fill="none" />
-                  {[0, 1, 2].map((d) => (
-                    <g key={d}>
-                      <circle cx={108 - d * 7} cy={y + 6 + d * 4} r="2.6" fill="#9FD068" />
-                      <circle cx={132 + d * 7} cy={y + 6 + d * 4} r="2.6" fill="#9FD068" />
-                    </g>
+              <defs>
+                <linearGradient id={`ortieSky_${uid}`} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#FDF3C8" />
+                  <stop offset="48%" stopColor="#E7E6B2" />
+                  <stop offset="100%" stopColor="#8AA856" />
+                </linearGradient>
+                <radialGradient id={`ortieSun_${uid}`} cx="22%" cy="18%" r="65%">
+                  <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.92" />
+                  <stop offset="45%" stopColor="#FCE79C" stopOpacity="0.45" />
+                  <stop offset="100%" stopColor="#FCE79C" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient id={`ortieLeafHi_${uid}`} x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0%" stopColor="#B8D964" />
+                  <stop offset="48%" stopColor="#659B3E" />
+                  <stop offset="100%" stopColor="#35652B" />
+                </linearGradient>
+                <linearGradient id={`ortieLeafShade_${uid}`} x1="0" y1="0" x2="0.8" y2="1">
+                  <stop offset="0%" stopColor="#77A949" />
+                  <stop offset="60%" stopColor="#467B33" />
+                  <stop offset="100%" stopColor="#274E22" />
+                </linearGradient>
+              </defs>
+
+              {/* Golden-hour painted meadow wash matching the 11 watercolor plates */}
+              <rect width="240" height="180" fill={`url(#ortieSky_${uid})`} />
+              <rect width="240" height="180" fill={`url(#ortieSun_${uid})`} />
+
+              {/* Soft distant wooded hedgerow & warm sunlight bokeh */}
+              <ellipse cx="28" cy="118" rx="64" ry="44" fill="#6D9443" opacity="0.42" />
+              <ellipse cx="212" cy="108" rx="68" ry="48" fill="#5B863B" opacity="0.38" />
+              <ellipse cx="148" cy="142" rx="92" ry="42" fill="#497631" opacity="0.45" />
+              <ellipse cx="86" cy="158" rx="96" ry="38" fill="#3D6829" opacity="0.52" />
+              <circle cx="48" cy="38" r="26" fill="#FFF9D4" opacity="0.55" />
+              <circle cx="88" cy="52" r="14" fill="#FFF7C4" opacity="0.45" />
+              <circle cx="192" cy="34" r="20" fill="#FFF5BA" opacity="0.42" />
+              <circle cx="164" cy="64" r="10" fill="#FFFBE2" opacity="0.4" />
+              {/* Diagonal warm morning sunbeam */}
+              <polygon points="0,0 92,0 185,180 78,180" fill="#FFF8D2" opacity="0.16" />
+
+              {/* Soft wildflower meadow specks in distance */}
+              {[
+                [30, 124, '#FFF7DE', 3.2], [44, 134, '#F5C451', 2.8], [198, 122, '#FFF7DE', 3],
+                [214, 132, '#C89DF0', 2.8], [184, 138, '#F5C451', 2.4], [22, 146, '#C89DF0', 2.5],
+              ].map(([fx, fy, fc, fr], idx) => (
+                <circle key={`wf_${idx}`} cx={fx as number} cy={fy as number} r={fr as number} fill={fc as string} opacity="0.72" />
+              ))}
+
+              {/* Background soft-focus nettle clump stalks for natural depth */}
+              <g opacity="0.58">
+                <path d="M58 180 Q54 132 64 78" stroke="#3D6E2E" strokeWidth="4.2" fill="none" strokeLinecap="round" />
+                <path d="M182 180 Q188 128 176 74" stroke="#35642A" strokeWidth="4.2" fill="none" strokeLinecap="round" />
+                {[
+                  { x: 56, y: 112, r: -46, s: 0.78 },
+                  { x: 74, y: 98, r: 34, s: 0.72 },
+                  { x: 184, y: 106, r: 44, s: 0.8 },
+                  { x: 162, y: 96, r: -36, s: 0.72 },
+                ].map((bl, idx) => (
+                  <path
+                    key={`bl_${idx}`}
+                    transform={`translate(${bl.x},${bl.y}) rotate(${bl.r}) scale(${bl.s})`}
+                    d="M0 -24 C8 -16 16 -4 14 12 C10 22 4 26 0 28 C-4 26 -10 22 -14 12 C-16 -4 -8 -16 0 -24 Z"
+                    fill="#4F8436"
+                  />
+                ))}
+              </g>
+
+              {/* Soft natural shadows underneath main clump */}
+              <ellipse cx="120" cy="170" rx="74" ry="14" fill="#23411A" opacity="0.34" />
+
+              {/* Main gently curving botanical nettle stems (2 natural stalks, asymmetric & alive) */}
+              <path d="M108 180 Q105 112 114 34" stroke="#2D5C25" strokeWidth="5.4" strokeLinecap="round" fill="none" />
+              <path d="M106.8 178 Q104 112 112.8 36" stroke="#99C858" strokeWidth="1.8" strokeLinecap="round" fill="none" opacity="0.75" />
+              <path d="M142 180 Q145 126 138 64" stroke="#34662B" strokeWidth="4.2" strokeLinecap="round" fill="none" />
+              <path d="M140.8 178 Q143.8 126 137 66" stroke="#8FBF52" strokeWidth="1.4" strokeLinecap="round" fill="none" opacity="0.7" />
+
+              {/* Hanging golden-green stinging nettle flower racemes (catkins) */}
+              {[
+                { x: 110, y: 82, dir: -1 },
+                { x: 112, y: 86, dir: 1 },
+                { x: 108, y: 120, dir: -1 },
+                { x: 141, y: 104, dir: 1 },
+              ].map((cat, idx) => (
+                <g key={`cat_${idx}`} opacity="0.88">
+                  <path
+                    d={`M${cat.x} ${cat.y} Q${cat.x + cat.dir * 16} ${cat.y + 8} ${cat.x + cat.dir * 30} ${cat.y + 22}`}
+                    stroke="#75A143"
+                    strokeWidth="1.4"
+                    fill="none"
+                    strokeLinecap="round"
+                  />
+                  {[0, 1, 2, 3, 4].map((d) => (
+                    <circle
+                      key={d}
+                      cx={cat.x + cat.dir * (6 + d * 5.8)}
+                      cy={cat.y + 3 + d * 4.4}
+                      r={2.2 - d * 0.2}
+                      fill="#C6DE70"
+                      stroke="#608A33"
+                      strokeWidth="0.45"
+                    />
                   ))}
                 </g>
               ))}
-              {/* Serrated opposite stinging nettle leaves with rich venation */}
+
+              {/* Painterly organic curved serrated Urtica dioica leaves (soft watercolor ink, zero cartoon thick borders) */}
               {[
-                { x: 120, y: 40, rot: 0, s: 0.72 },
-                { x: 80, y: 74, rot: -46, s: 0.96 },
-                { x: 160, y: 74, rot: 46, s: 0.96 },
-                { x: 74, y: 118, rot: -38, s: 1.08 },
-                { x: 166, y: 118, rot: 38, s: 1.08 },
+                { x: 114, y: 38, rot: 4, s: 0.68, shade: false, dew: false },
+                { x: 82, y: 74, rot: -52, s: 0.96, shade: false, dew: true },
+                { x: 144, y: 66, rot: 42, s: 0.84, shade: true, dew: false },
+                { x: 74, y: 122, rot: -42, s: 1.12, shade: false, dew: false },
+                { x: 162, y: 114, rot: 46, s: 1.04, shade: true, dew: true },
+                { x: 124, y: 102, rot: 14, s: 0.94, shade: false, dew: false },
+                { x: 112, y: 148, rot: -14, s: 0.98, shade: true, dew: false },
+                { x: 152, y: 150, rot: 28, s: 0.9, shade: false, dew: false },
               ].map((l, idx) => (
-                <g key={idx} transform={`translate(${l.x},${l.y}) rotate(${l.rot}) scale(${l.s})`}>
+                <g key={`nl_${idx}`} transform={`translate(${l.x},${l.y}) rotate(${l.rot}) scale(${l.s})`}>
+                  {/* Soft cast shadow */}
                   <path
-                    d="M0 -30 L8 -18 L14 -20 L14 -8 L20 -6 L16 6 L20 12 L10 18 L12 24 L0 28 L-12 24 L-10 18 L-20 12 L-16 6 L-20 -6 L-14 -8 L-14 -20 L-8 -18 Z"
-                    fill={`url(#leafGrad_${uid})`}
-                    stroke="#1D4B23"
-                    strokeWidth="2.2"
+                    d="M2 -27 C7 -21 12 -14 14 -12 C16 -8 18 -3 17 1 C19 6 18 11 14 15 C12 20 8 24 2 27 C-5 24 -10 20 -12 15 C-16 11 -17 6 -15 1 C-16 -3 -14 -8 -11 -12 C-9 -14 -4 -21 2 -27 Z"
+                    fill="#1E3D19"
+                    opacity="0.2"
+                  />
+                  {/* Curved organic saw-toothed ovate leaf blade */}
+                  <path
+                    d="M0 -30 Q5 -23 9 -18 L6 -16 Q12 -12 15 -7 L11 -5 Q17 -1 19 5 L14 7 Q18 12 16 17 L11 17 Q11 22 6 25 Q2 27 0 27 Q-2 27 -6 25 Q-11 22 -11 17 L-16 17 Q-18 12 -14 7 L-19 5 Q-17 -1 -11 -5 L-15 -7 Q-12 -12 -6 -16 L-9 -18 Q-5 -23 0 -30 Z"
+                    fill={l.shade ? `url(#ortieLeafShade_${uid})` : `url(#ortieLeafHi_${uid})`}
+                    stroke="#2B5223"
+                    strokeWidth="0.85"
                     strokeLinejoin="round"
                   />
-                  {/* Central & lateral light veins */}
+                  {/* Sunlit watercolor highlight wash on upper-left lobe */}
                   <path
-                    d="M0 -24 V24 M0 -10 L10 -2 M0 -10 L-10 -2 M0 4 L12 10 M0 4 L-12 10"
-                    stroke="#C5EA8F"
-                    strokeWidth="1.6"
-                    strokeLinecap="round"
-                    opacity="0.82"
+                    d="M0 -28 Q-5 -21 -8 -16 L-13 -7 L-16 4 L-12 16 Q-6 23 0 24 Z"
+                    fill="#D9F08A"
+                    opacity={l.shade ? 0.14 : 0.28}
                   />
+                  {/* Delicate botanical midrib and arched lateral veins */}
+                  <path
+                    d="M0 -24 Q-0.5 0 0 24 M0 -12 Q6 -8 11 -4 M0 -12 Q-6 -8 -11 -4 M0 -1 Q7 3 13 7 M0 -1 Q-7 3 -13 7 M0 10 Q6 13 10 17 M0 10 Q-6 13 -10 17"
+                    stroke="#E3F5A8"
+                    strokeWidth="1.05"
+                    strokeLinecap="round"
+                    fill="none"
+                    opacity="0.72"
+                  />
+                  {/* Fine translucent trichomes (stinging hairs) catching rim light */}
+                  <g stroke="#FAFCE6" strokeWidth="0.6" strokeLinecap="round" opacity="0.6">
+                    <line x1="-13" y1="-6" x2="-17" y2="-9" />
+                    <line x1="14" y1="3" x2="18" y2="1" />
+                    <line x1="-14" y1="11" x2="-18" y2="12" />
+                  </g>
+                  {/* Morning dewdrop */}
+                  {l.dew && (
+                    <g transform="translate(-6, 1)">
+                      <ellipse cx="0" cy="0" rx="2.9" ry="2.1" fill="#F2FDFF" stroke="#85B8BF" strokeWidth="0.55" opacity="0.92" />
+                      <circle cx="-0.9" cy="-0.6" r="0.9" fill="#FFFFFF" />
+                    </g>
+                  )}
                 </g>
               ))}
+
+              {/* Warm painterly foreground grass blades & sunlit bokeh motes */}
+              <path
+                d="M8 180 Q22 146 34 134 M28 180 Q36 156 48 144 M230 180 Q216 148 200 136 M206 180 Q198 158 186 146"
+                stroke="#3A6B29"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                fill="none"
+                opacity="0.7"
+              />
+              <path
+                d="M18 180 Q30 158 40 150 M220 180 Q208 160 198 152"
+                stroke="#85B84B"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                fill="none"
+                opacity="0.65"
+              />
+              <circle cx="98" cy="46" r="3" fill="#FFFCE2" opacity="0.6" />
+              <circle cx="156" cy="84" r="2.2" fill="#FFF9CC" opacity="0.55" />
             </g>
           )}
 

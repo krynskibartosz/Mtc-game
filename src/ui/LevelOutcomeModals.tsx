@@ -85,9 +85,9 @@ export function PauseModal({
       aria-modal="true"
       aria-label={showHelp ? 'Aide du niveau' : 'Pause'}
       data-testid="pause-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/68"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/68 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto animate-modal-in">
         {!showHelp ? (
           <>
             <div className="text-center">
@@ -288,23 +288,38 @@ export function VictoryModal({
       aria-modal="true"
       aria-label="Niveau réussi"
       data-testid="victory-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/72"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/72 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-center space-y-3.5">
+      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-center space-y-3.5 animate-modal-in overflow-hidden relative">
         {/* Warm ribbon title matching reference mockup */}
-        <div className="inline-block px-6 py-1.5 rounded-full bg-gradient-to-b from-[#FFF9E6] to-[#F3DEA9] border-2 border-[#A56B35] shadow-sm">
+        <div className="inline-block px-6 py-1.5 rounded-full bg-gradient-to-b from-[#FFF9E6] to-[#F3DEA9] border-2 border-[#A56B35] shadow-sm relative z-10">
           <h2 className="font-display font-extrabold text-2xl sm:text-3xl text-[#1D4D2E] leading-none">
             Bien joué !
           </h2>
         </div>
 
-        <p className="text-xs font-bold text-[#6B421F]">
+        <p className="text-xs font-bold text-[#6B421F] relative z-10">
           Niveau {level.id} · {level.title}
         </p>
 
-        {/* Big radiant star */}
-        <div className="relative flex items-center justify-center py-1">
-          <div className="w-20 h-20 rounded-full bg-radial from-[#FFF5B8] via-[#F4BB42]/35 to-transparent flex items-center justify-center">
+        {/* Big radiant star with rotating golden sunrays */}
+        <div className="relative flex items-center justify-center py-2">
+          <svg
+            viewBox="0 0 120 120"
+            aria-hidden="true"
+            className="w-28 h-28 absolute pointer-events-none opacity-65 animate-sunrays"
+          >
+            {Array.from({ length: 12 }).map((_, idx) => (
+              <polygon
+                key={idx}
+                points="60,60 54,4 66,4"
+                fill="#F7C948"
+                opacity={idx % 2 === 0 ? 0.52 : 0.28}
+                transform={`rotate(${idx * 30} 60 60)`}
+              />
+            ))}
+          </svg>
+          <div className="relative z-10 w-20 h-20 rounded-full bg-radial from-[#FFF5B8] via-[#F4BB42]/35 to-transparent flex items-center justify-center animate-star-pop">
             <StarIcon className="w-16 h-16 drop-shadow-[0_4px_10px_rgba(180,110,12,0.45)]" />
           </div>
         </div>
@@ -412,9 +427,9 @@ export function OutOfMovesModal({
       aria-modal="true"
       aria-label="Plus de coups"
       data-testid="out-of-moves-modal"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/72"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/72 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-center space-y-4">
+      <div className="game-panel w-full max-w-sm rounded-3xl p-5 sm:p-6 text-center space-y-4 animate-modal-in">
         <div>
           <h2 className="font-display font-extrabold text-2xl text-[#2D241B]">Plus de coups !</h2>
           <p className="text-xs font-semibold text-[#6B421F] mt-1">
@@ -544,9 +559,9 @@ export function LivesModal({ progress, now, onRefillDemo, onClose }: LivesModalP
       role="dialog"
       aria-modal="true"
       aria-label="Gestion des vies"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-sm rounded-3xl p-6 text-center space-y-4">
+      <div className="game-panel w-full max-w-sm rounded-3xl p-6 text-center space-y-4 animate-modal-in">
         <div className="flex items-center justify-between">
           <div className="w-8" />
           <HeartIcon className="w-12 h-12" />
@@ -619,9 +634,9 @@ export function LevelSelectModal({ progress, onSelectLevel, onClose }: LevelSele
       role="dialog"
       aria-modal="true"
       aria-label="Choisir un niveau"
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#142316]/65"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#142316]/65 animate-backdrop-in"
     >
-      <div className="game-panel w-full max-w-xl max-h-[88vh] rounded-3xl flex flex-col overflow-hidden">
+      <div className="game-panel w-full max-w-xl max-h-[88vh] rounded-3xl flex flex-col overflow-hidden animate-modal-in">
         <div className="flex items-center justify-between px-5 py-4 border-b-2 border-[#DFC496] bg-[#F8E7C2]">
           <div>
             <h2 className="font-display font-extrabold text-xl text-[#2D241B]">Niveaux du Chapitre 1</h2>

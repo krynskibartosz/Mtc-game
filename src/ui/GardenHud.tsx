@@ -206,7 +206,7 @@ export function GardenHud({
             onClick={allLevelsDone ? onOpenLevelSelect : onPlayNextLevel}
             data-testid="dock-jouer"
             aria-label={allLevelsDone ? 'Rejouer un niveau du chapitre' : `Jouer au niveau ${nextLevelId}`}
-            className="btn-game-green flex items-center gap-1.5 sm:gap-2.5 px-3.5 sm:px-7 py-2 sm:py-3 rounded-[20px] sm:rounded-[24px] min-h-[58px] sm:min-h-[66px] cursor-pointer"
+            className="btn-game-green animate-cta-breathe flex items-center gap-1.5 sm:gap-2.5 px-3.5 sm:px-7 py-2 sm:py-3 rounded-[20px] sm:rounded-[24px] min-h-[58px] sm:min-h-[66px] cursor-pointer"
           >
             <Play className="w-5 h-5 sm:w-7 sm:h-7 fill-white text-white shrink-0" />
             <div className="flex flex-col items-start leading-none">

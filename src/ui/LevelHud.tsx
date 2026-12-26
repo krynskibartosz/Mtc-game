@@ -441,7 +441,12 @@ export function LevelHud({
                 lowMoves ? 'game-moves-medallion-urgent text-white' : 'game-moves-medallion text-[#3A2207]'
               }`}
             >
-              <span className="font-display font-extrabold text-lg leading-none tabular-nums">{movesLeft}</span>
+              <span
+                key={`lm-${movesLeft}`}
+                className="font-display font-extrabold text-lg leading-none tabular-nums animate-hud-bump"
+              >
+                {movesLeft}
+              </span>
               <span className="text-[9px] font-extrabold uppercase tracking-tight leading-none mt-0.5">coups</span>
             </div>
           </div>
@@ -459,15 +464,22 @@ export function LevelHud({
                 return (
                   <div
                     key={g.id}
-                    className={`flex items-center justify-between rounded-xl px-2 py-0.5 border ${
+                    className={`flex items-center justify-between rounded-xl px-2 py-0.5 border transition-colors ${
                       done ? 'bg-[#E2F3D2] border-[#6EA33E]' : 'bg-[#FFFDF5] border-[#D7BC8A]'
                     }`}
                   >
                     <PieceOrGoalIcon type={g.type} color={g.color} className="w-5 h-5 shrink-0" />
                     {done ? (
-                      <Check className="w-4 h-4 text-[#246A43]" aria-label="Objectif atteint" />
+                      <Check
+                        key={`${g.id}-done`}
+                        className="w-4 h-4 text-[#246A43] animate-hud-bump"
+                        aria-label="Objectif atteint"
+                      />
                     ) : (
-                      <span className="font-extrabold text-xs text-[#2D241B] tabular-nums">
+                      <span
+                        key={`${g.id}-${g.current}`}
+                        className="font-extrabold text-xs text-[#2D241B] tabular-nums animate-hud-bump"
+                      >
                         {getCompactGoalLabel(g)}
                       </span>
                     )}
@@ -577,7 +589,7 @@ export function LevelHud({
                   <div
                     key={g.id}
                     aria-label={`${g.label} : ${done ? 'terminé' : `${Math.max(0, g.target - g.current)} restants`}`}
-                    className={`flex items-center gap-0.5 min-[360px]:gap-1 rounded-xl px-1.5 sm:px-2 py-0.5 border ${
+                    className={`flex items-center gap-0.5 min-[360px]:gap-1 rounded-xl px-1.5 sm:px-2 py-0.5 border transition-colors ${
                       done ? 'bg-[#E2F3D2] border-[#6EA33E]' : 'bg-[#FFFDF5] border-[#D8BE8C]'
                     }`}
                   >
@@ -587,9 +599,16 @@ export function LevelHud({
                       className="w-4 h-4 min-[360px]:w-5 min-[360px]:h-5 sm:w-6 sm:h-6 shrink-0"
                     />
                     {done ? (
-                      <Check className="w-3.5 h-3.5 min-[360px]:w-4 min-[360px]:h-4 text-[#246A43]" aria-hidden="true" />
+                      <Check
+                        key={`${g.id}-done`}
+                        className="w-3.5 h-3.5 min-[360px]:w-4 min-[360px]:h-4 text-[#246A43] animate-hud-bump"
+                        aria-hidden="true"
+                      />
                     ) : (
-                      <span className="font-display font-extrabold text-[11px] min-[360px]:text-xs sm:text-sm text-[#2D241B] tabular-nums">
+                      <span
+                        key={`${g.id}-${g.current}`}
+                        className="font-display font-extrabold text-[11px] min-[360px]:text-xs sm:text-sm text-[#2D241B] tabular-nums animate-hud-bump"
+                      >
                         {getCompactGoalLabel(g)}
                       </span>
                     )}
@@ -607,7 +626,10 @@ export function LevelHud({
               lowMoves ? 'game-moves-medallion-urgent text-white' : 'game-moves-medallion text-[#3A2207]'
             }`}
           >
-            <span className="font-display font-extrabold text-xl sm:text-2xl leading-none tabular-nums">
+            <span
+              key={`pm-${movesLeft}`}
+              className="font-display font-extrabold text-xl sm:text-2xl leading-none tabular-nums animate-hud-bump"
+            >
               {movesLeft}
             </span>
             <span className="text-[9px] sm:text-[10px] font-extrabold tracking-tight leading-none mt-0.5">
