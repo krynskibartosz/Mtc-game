@@ -4,16 +4,39 @@
   --font-display: "Fraunces", Georgia, serif;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
 
+  /* BIODEX V4 Palette — Sunlit Botanical & Carved Oak */
   --color-forest: #246A43;
+  --color-forest-deep: #184A2E;
   --color-meadow: #87BA48;
-  --color-cream: #FFF1D0;
+  --color-cream: #FFF3D6;
   --color-parchment: #FAF3E3;
+  --color-linen: #F7F0DE;
   --color-wood: #A56B35;
   --color-wood-dark: #6B421F;
+  --color-brass: #D89B34;
   --color-gold: #F4BB42;
-  --color-water: #5CAEB4;
+  --color-water: #4BA3AA;
   --color-coral: #ED765C;
-  --color-ink: #2D241B;
+  --color-ink: #2B2016;
+  --color-ink-muted: #654729;
+}
+
+:root {
+  /* BIODEX V4 Motion System */
+  --ease-spring: cubic-bezier(0.22, 1.12, 0.36, 1);
+  --ease-snappy: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-calm: cubic-bezier(0.25, 0.9, 0.35, 1);
+
+  /* Tactile elevation tokens */
+  --shadow-game-panel:
+    0 14px 36px rgba(20, 16, 10, 0.38),
+    0 2px 0 rgba(107, 66, 31, 0.55),
+    inset 0 2px 0 rgba(255, 253, 245, 0.92),
+    inset 0 -3px 0 rgba(165, 107, 53, 0.2);
+  --shadow-hud-tray:
+    0 3px 0 #6B421F,
+    0 8px 18px rgba(16, 28, 16, 0.28),
+    inset 0 1.5px 0 rgba(255, 254, 248, 0.94);
 }
 
 @layer base {
@@ -25,6 +48,7 @@
     margin: 0;
     padding: 0;
     font-family: var(--font-sans);
+    color: var(--color-ink);
     touch-action: manipulation;
     -webkit-tap-highlight-color: transparent;
     overscroll-behavior: none;
@@ -39,35 +63,63 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Tactile casual game wood & cream surfaces */
+/* === TACTILE STORYBOOK SURFACES (zero backdrop-blur) === */
+
 .game-panel {
-  background: linear-gradient(180deg, #FFF7E4 0%, #F7E9C8 100%);
-  border: 3px solid #A56B35;
-  box-shadow:
-    0 10px 28px rgba(24, 18, 10, 0.36),
-    inset 0 2px 0 rgba(255, 255, 255, 0.85),
-    inset 0 -3px 0 rgba(165, 107, 53, 0.22);
+  background: linear-gradient(180deg, #FFF9EB 0%, #F7EAD0 68%, #F2DFB8 100%);
+  border: 2.5px solid #9B632E;
+  box-shadow: var(--shadow-game-panel);
 }
 
 .game-pill-bar {
-  background: linear-gradient(180deg, #FFF7E4 0%, #F4E3BC 100%);
-  border: 2.5px solid #96602C;
-  box-shadow:
-    0 3px 0 #6B421F,
-    0 6px 14px rgba(18, 28, 18, 0.28),
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.9);
+  background: linear-gradient(180deg, #FFFBF0 0%, #F5E6C4 100%);
+  border: 2px solid #8F5A29;
+  box-shadow: var(--shadow-hud-tray);
 }
 
-.btn-game-green {
-  background: linear-gradient(180deg, #87BA48 0%, #4E9334 55%, #246A43 100%);
-  border: 2.5px solid #1C4F32;
+/* Direction C editorial calm HUD tray for Match-3 top strip & Garden zone compass */
+.game-hud-tray {
+  background: linear-gradient(180deg, #FFFDF6 0%, #F7EAD0 100%);
+  border: 2px solid #8E5B2A;
   box-shadow:
-    0 4px 0 #164028,
-    0 8px 18px rgba(16, 42, 24, 0.35),
-    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+    0 3px 0 #653E1B,
+    0 8px 20px rgba(14, 28, 16, 0.26),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.95);
+}
+
+/* Field-journal subtle botanical divider */
+.journal-divider {
+  height: 1px;
+  background: linear-gradient(90deg, rgba(165, 107, 53, 0) 0%, rgba(165, 107, 53, 0.35) 20%, rgba(165, 107, 53, 0.35) 80%, rgba(165, 107, 53, 0) 100%);
+}
+
+/* Vintage botanical ink stamp for revealed Biodex species */
+.field-stamp {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 7px;
+  border: 1.8px solid rgba(36, 106, 67, 0.88);
+  background: rgba(255, 252, 240, 0.95);
+  color: #1A5231;
+  font-weight: 800;
+  text-transform: uppercase;
+  box-shadow: 0 2px 8px rgba(24, 52, 32, 0.24);
+}
+
+/* === TACTILE BEVELED GAME BUTTONS === */
+
+.btn-game-green {
+  background: linear-gradient(180deg, #8EC24C 0%, #4E9635 54%, #22663F 100%);
+  border: 2.5px solid #194A2E;
+  box-shadow:
+    0 4px 0 #133B24,
+    0 8px 18px rgba(16, 42, 24, 0.34),
+    inset 0 2px 0 rgba(255, 255, 255, 0.48),
+    inset 0 -2px 0 rgba(16, 56, 30, 0.22);
   color: #FFFFFF;
-  text-shadow: 0 1.5px 0 rgba(15, 45, 25, 0.75);
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, filter 110ms ease;
+  text-shadow: 0 1.5px 0 rgba(13, 42, 22, 0.72);
+  transition: transform 110ms var(--ease-snappy), box-shadow 110ms ease, filter 110ms ease;
 }
 
 .btn-game-green:hover:not(:disabled) {
@@ -77,20 +129,21 @@
 .btn-game-green:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow:
-    0 1px 0 #164028,
-    0 3px 8px rgba(16, 42, 24, 0.3),
+    0 1px 0 #133B24,
+    0 3px 8px rgba(16, 42, 24, 0.28),
     inset 0 2px 0 rgba(255, 255, 255, 0.3);
 }
 
 .btn-game-gold {
-  background: linear-gradient(180deg, #FBD566 0%, #F4BB42 58%, #D99322 100%);
-  border: 2.5px solid #8A5613;
+  background: linear-gradient(180deg, #FDE07A 0%, #F4BB42 56%, #D68E1E 100%);
+  border: 2.5px solid #845111;
   box-shadow:
-    0 4px 0 #6F430C,
+    0 4px 0 #683E0A,
     0 6px 14px rgba(50, 30, 5, 0.28),
-    inset 0 2px 0 rgba(255, 250, 224, 0.75);
-  color: #3A2207;
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease, filter 110ms ease;
+    inset 0 2px 0 rgba(255, 252, 232, 0.8),
+    inset 0 -2px 0 rgba(132, 81, 17, 0.22);
+  color: #361F06;
+  transition: transform 110ms var(--ease-snappy), box-shadow 110ms ease, filter 110ms ease;
 }
 
 .btn-game-gold:hover:not(:disabled) {
@@ -100,44 +153,48 @@
 .btn-game-gold:active:not(:disabled) {
   transform: translateY(3px);
   box-shadow:
-    0 1px 0 #6F430C,
-    0 3px 8px rgba(50, 30, 5, 0.25),
+    0 1px 0 #683E0A,
+    0 3px 8px rgba(50, 30, 5, 0.24),
     inset 0 2px 0 rgba(255, 250, 224, 0.5);
 }
 
 .btn-game-cream {
-  background: linear-gradient(180deg, #FFFBF0 0%, #F5E5C0 100%);
-  border: 2.5px solid #96602C;
+  background: linear-gradient(180deg, #FFFDF5 0%, #F5E6C4 100%);
+  border: 2px solid #8F5A29;
   box-shadow:
-    0 4px 0 #6B421F,
-    0 6px 14px rgba(24, 18, 10, 0.24),
-    inset 0 2px 0 rgba(255, 255, 255, 0.9);
-  color: #3A2614;
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease;
+    0 3.5px 0 #663E1B,
+    0 6px 14px rgba(24, 18, 10, 0.22),
+    inset 0 2px 0 rgba(255, 255, 255, 0.94);
+  color: #362212;
+  transition: transform 110ms var(--ease-snappy), box-shadow 110ms ease, filter 110ms ease;
+}
+
+.btn-game-cream:hover:not(:disabled) {
+  filter: brightness(1.02);
 }
 
 .btn-game-cream:active:not(:disabled) {
-  transform: translateY(3px);
+  transform: translateY(2.5px);
   box-shadow:
-    0 1px 0 #6B421F,
-    0 3px 8px rgba(24, 18, 10, 0.2);
+    0 1px 0 #663E1B,
+    0 3px 8px rgba(24, 18, 10, 0.18);
 }
 
 .btn-game-coral {
-  background: linear-gradient(180deg, #F38C74 0%, #ED765C 55%, #C95239 100%);
-  border: 2.5px solid #8A2F1C;
+  background: linear-gradient(180deg, #F5937C 0%, #ED765C 55%, #C64D34 100%);
+  border: 2.5px solid #852B19;
   box-shadow:
-    0 4px 0 #6D2212,
+    0 4px 0 #681E10,
     0 6px 14px rgba(50, 15, 10, 0.28),
-    inset 0 2px 0 rgba(255, 230, 220, 0.5);
+    inset 0 2px 0 rgba(255, 232, 222, 0.52);
   color: #FFFFFF;
-  text-shadow: 0 1px 0 rgba(90, 22, 12, 0.7);
-  transition: transform 110ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 110ms ease;
+  text-shadow: 0 1px 0 rgba(90, 22, 12, 0.72);
+  transition: transform 110ms var(--ease-snappy), box-shadow 110ms ease;
 }
 
 .btn-game-coral:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow: 0 1px 0 #6D2212;
+  box-shadow: 0 1px 0 #681E10;
 }
 
 .text-stroke-dark {
@@ -149,28 +206,32 @@
 /* Accessible keyboard focus indicator across all buttons & controls */
 button:focus-visible,
 [role="gridcell"]:focus-visible,
+[role="tab"]:focus-visible,
 textarea:focus-visible,
 input:focus-visible {
   outline: 3px solid #1E3A5F;
   outline-offset: 2px;
 }
 
+/* Sculpted golden coin moves seal (Direction A tactile focal point) */
 .game-moves-medallion {
-  background: radial-gradient(circle at 32% 28%, #FFE88A 0%, #F4BB42 58%, #C98216 100%);
-  border: 3px solid #7C4B0C;
+  background: radial-gradient(circle at 30% 24%, #FFF3B0 0%, #F5BE42 54%, #C47D14 100%);
+  border: 2.5px solid #75450B;
   box-shadow:
-    0 3px 0 #5C3608,
-    0 6px 14px rgba(18, 28, 18, 0.34),
-    inset 0 2px 0 rgba(255, 252, 232, 0.85);
+    0 3.5px 0 #553107,
+    0 7px 16px rgba(18, 28, 16, 0.34),
+    inset 0 2px 1px rgba(255, 253, 236, 0.9),
+    inset 0 -2px 2px rgba(117, 69, 11, 0.35);
 }
 
 .game-moves-medallion-urgent {
-  background: radial-gradient(circle at 32% 28%, #FFA28A 0%, #ED6B4E 58%, #B53B24 100%);
-  border: 3px solid #6E1D0E;
+  background: radial-gradient(circle at 30% 24%, #FFB39D 0%, #EB6447 54%, #AE341D 100%);
+  border: 2.5px solid #681A0B;
   box-shadow:
-    0 3px 0 #511409,
-    0 6px 16px rgba(130, 26, 12, 0.42),
-    inset 0 2px 0 rgba(255, 234, 224, 0.8);
+    0 3.5px 0 #4B1207,
+    0 7px 18px rgba(130, 26, 12, 0.42),
+    inset 0 2px 1px rgba(255, 238, 230, 0.84),
+    inset 0 -2px 2px rgba(104, 26, 11, 0.35);
 }
 
 /* Safe area padding helpers */
@@ -181,7 +242,8 @@ input:focus-visible {
   padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
 }
 
-/* GPU-composited micro-interactions & transitions (transform/opacity only, zero backdrop-blur) */
+/* === GPU-COMPOSITED MICRO-INTERACTIONS (transform/opacity only) === */
+
 @keyframes backdropFadeIn {
   from {
     opacity: 0;
@@ -194,7 +256,7 @@ input:focus-visible {
 @keyframes modalPopIn {
   from {
     opacity: 0;
-    transform: translateY(10px) scale(0.94);
+    transform: translateY(10px) scale(0.95);
   }
   to {
     opacity: 1;
@@ -231,7 +293,7 @@ input:focus-visible {
     transform: scale(1);
   }
   42% {
-    transform: scale(1.16);
+    transform: scale(1.15);
   }
   100% {
     transform: scale(1);
@@ -241,11 +303,11 @@ input:focus-visible {
 @keyframes speciesRevealBloom {
   0% {
     opacity: 0.25;
-    transform: scale(0.95);
+    transform: scale(0.96);
   }
   65% {
     opacity: 1;
-    transform: scale(1.03);
+    transform: scale(1.025);
   }
   100% {
     opacity: 1;
@@ -253,9 +315,33 @@ input:focus-visible {
   }
 }
 
+@keyframes opticalShutterFlash {
+  0% {
+    opacity: 0.92;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes stampDrop {
+  0% {
+    opacity: 0;
+    transform: scale(1.45) rotate(-12deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(0.94) rotate(-5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(-6deg);
+  }
+}
+
 @keyframes sceneVeilFade {
   0% {
-    opacity: 0.72;
+    opacity: 0.68;
   }
   100% {
     opacity: 0;
@@ -286,7 +372,7 @@ input:focus-visible {
 }
 
 .animate-modal-in {
-  animation: modalPopIn 230ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: modalPopIn 220ms var(--ease-calm) both;
 }
 
 .animate-sunrays {
@@ -294,19 +380,27 @@ input:focus-visible {
 }
 
 .animate-star-pop {
-  animation: starCelebrate 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: starCelebrate 420ms var(--ease-spring) both;
 }
 
 .animate-hud-bump {
-  animation: hudBump 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: hudBump 240ms var(--ease-spring) both;
 }
 
 .animate-species-reveal {
-  animation: speciesRevealBloom 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: speciesRevealBloom 340ms var(--ease-calm) both;
+}
+
+.animate-shutter-flash {
+  animation: opticalShutterFlash 360ms ease-out forwards;
+}
+
+.animate-stamp-drop {
+  animation: stampDrop 340ms var(--ease-spring) 120ms both;
 }
 
 .animate-scene-veil {
-  animation: sceneVeilFade 240ms ease-out forwards;
+  animation: sceneVeilFade 230ms ease-out forwards;
 }
 
 .animate-cta-breathe {
@@ -321,7 +415,7 @@ input:focus-visible {
   width: 44%;
   pointer-events: none;
   background: linear-gradient(90deg, rgba(255, 252, 232, 0) 0%, rgba(255, 252, 232, 0.55) 50%, rgba(255, 252, 232, 0) 100%);
-  animation: ctaSheenSweep 4.6s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: ctaSheenSweep 4.6s var(--ease-calm) infinite;
 }
 
 /* Reduced motion compliance */

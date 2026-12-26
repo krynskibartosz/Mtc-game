@@ -19,6 +19,7 @@ export const GENERATED_IMAGES = {
   speciesBourdon: '/src/assets/images/species_bourdon_1798320360226.jpg',
   speciesTrefle: '/src/assets/images/species_trefle_1798320360540.jpg',
   speciesNoisetier: '/src/assets/images/species_noisetier_1798320360652.jpg',
+  speciesOrtie: '/src/assets/images/species_ortie_v4_1798322682006.jpg',
 } as const;
 
 export const ASSET_MANIFEST: AssetManifestEntry[] = [
@@ -185,9 +186,18 @@ export const ASSET_MANIFEST: AssetManifestEntry[] = [
     status: 'final',
   },
   {
+    id: 'species_ortie',
+    fileOrModule: GENERATED_IMAGES.speciesOrtie,
+    role: 'Planche naturaliste peinte — Ortie commune (Urtica dioica)',
+    origin: 'generated_ai_studio',
+    license: 'Création originale BIODEX',
+    dimensions: '4:3',
+    status: 'final',
+  },
+  {
     id: 'phaser_sprites_family',
     fileOrModule: 'src/game/textureGenerator.ts',
-    role: 'Sprites haute densité séparés des fonds (pièces match-3, 4 bonus, sphère multicolore, obstacles par couche, 15 emplacements avant/après + 18 variantes, personnages, espèces)',
+    role: 'Sprites haute densité séparés des fonds (pièces match-3 volumétriques, 4 bonus, sphère multicolore, obstacles par couche, 15 emplacements avant/après + 18 variantes, personnages, espèces organiques sans macarons)',
     origin: 'procedural_vector_original',
     license: 'Création originale BIODEX (Canvas2D procédural)',
     dimensions: '128px–256px (2x HiDPI)',
@@ -196,11 +206,11 @@ export const ASSET_MANIFEST: AssetManifestEntry[] = [
   {
     id: 'species_biodex_cards',
     fileOrModule: 'src/assets/speciesArt.tsx',
-    role: '12 planches peintes (11 espèces dont 2 stades du Paon-du-jour) + 1 planche botanique aquarellée haute définition (Ortie commune)',
-    origin: 'procedural_vector_original',
-    license: 'Création originale BIODEX (planches peintes + SVG botanique multi-calques)',
-    dimensions: '4:3 / vectoriel adaptatif',
-    status: 'procedural_vector',
+    role: '13 planches naturalistes peintes (12/12 espèces complètes dont 2 stades du Paon-du-jour) avec repli vectoriel botanique',
+    origin: 'generated_ai_studio',
+    license: 'Création originale BIODEX (planches peintes + secours vectoriel)',
+    dimensions: '4:3',
+    status: 'final',
   },
   {
     id: 'sound_effects_synth',

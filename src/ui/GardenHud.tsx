@@ -1,4 +1,5 @@
-import { Map, Settings, Play, Sparkles } from 'lucide-react';
+import { useState } from 'react';
+import { Map, Settings, Play, Sparkles, Lock, ZoomIn, ZoomOut } from 'lucide-react';
 import { GameProgress } from '../core/types';
 import {
   areAllLevelsCompleted,
@@ -6,10 +7,13 @@ import {
   getNextUncompletedLevelId,
   hasAffordableTask,
   isChapterOneComplete,
+  isZoneUnlocked,
   msUntilNextLife,
 } from '../core/progression';
 import { SPECIES_LIST } from '../data/species';
 import { BiodexCardsIcon, CoinIcon, HeartIcon, HoneyJarIcon, NotebookIcon, StarIcon } from '../assets/uiIcons';
+
+type GardenZoneId = 'jardin_retrouve' | 'coin_sauvage' | 'petit_rucher';
 
 interface GardenHudProps {
   progress: GameProgress;
@@ -22,7 +26,15 @@ interface GardenHudProps {
   onOpenWorldMap: () => void;
   onOpenSettings: () => void;
   onOpenLivesHelp: () => void;
+  onFocusZone: (zoneId: GardenZoneId) => void;
+  onAdjustZoom: (delta: number) => void;
 }
+
+const ZONE_TABS: Array<{ id: GardenZoneId; label: string }> = [
+  { id: 'jardin_retrouve', label: 'Jardin' },
+  { id: 'coin_sauvage', label: 'Sauvage' },
+  { id: 'petit_rucher', label: 'Rucher' },
+];
 
 function formatCountdown(ms: number): string {
   const totalSec = Math.ceil(ms / 1000);
@@ -42,7 +54,10 @@ export function GardenHud({
   onOpenWorldMap,
   onOpenSettings,
   onOpenLivesHelp,
+  onFocusZone,
+  onAdjustZoom,
 }: GardenHudProps) {
+  const [activeZone, setActiveZone] = useState<GardenZoneId>('jardin_retrouve');
   const allLevelsDone = areAllLevelsCompleted(progress);
   const nextLevelId = getNextUncompletedLevelId(progress);
   const canDoTask = hasAffordableTask(progress);
@@ -52,75 +67,134 @@ export function GardenHud({
   const chapterComplete = isChapterOneComplete(progress);
   const nextLifeMs = msUntilNextLife(progress, now);
 
+  const handleZoneSelect = (zoneId: GardenZoneId) => {
+    setActiveZone(zoneId);
+    onFocusZone(zoneId);
+  };
+
   return (
     <div className="fixed inset-0 z-20 pointer-events-none flex flex-col justify-between">
-      {/* === TOP COMPACT RESOURCE BAR === */}
-      <div className="w-full pt-safe px-2 sm:px-5 flex items-center justify-between gap-1.5 sm:gap-2">
-        {/* Resources cluster */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-3 min-w-0">
-          {/* Lives */}
-          <button
-            type="button"
-            onClick={onOpenLivesHelp}
-            aria-label={`Vies : ${progress.lives} sur ${progress.maxLives}`}
-            className="game-pill-bar flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full min-h-[42px] sm:min-h-[44px] cursor-pointer active:scale-95 transition-transform shrink-0"
-          >
-            <HeartIcon className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-            <span className="font-extrabold text-sm sm:text-lg text-[#2D241B] tabular-nums">
-              {progress.lives}
-            </span>
-            {progress.lives < progress.maxLives && (
-              <span className="text-[11px] sm:text-xs font-bold text-[#7A4B1E] tabular-nums">
-                {formatCountdown(nextLifeMs)}
+      {/* === TOP COMPACT RESOURCE BAR + DISCREET ZONE EXPLORER === */}
+      <div className="w-full pt-safe px-2 sm:px-5 flex flex-col gap-1.5">
+        <div className="w-full flex items-center justify-between gap-1.5 sm:gap-2">
+          {/* Resources cluster */}
+          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2.5 min-w-0">
+            {/* Lives */}
+            <button
+              type="button"
+              onClick={onOpenLivesHelp}
+              aria-label={`Vies : ${progress.lives} sur ${progress.maxLives}`}
+              className="game-pill-bar flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full min-h-[42px] sm:min-h-[44px] cursor-pointer active:scale-95 transition-transform shrink-0"
+            >
+              <HeartIcon className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+              <span className="font-extrabold text-sm sm:text-lg text-[#2B2016] tabular-nums">
+                {progress.lives}
               </span>
-            )}
-          </button>
+              {progress.lives < progress.maxLives && (
+                <span className="text-[11px] sm:text-xs font-bold text-[#7A4B1E] tabular-nums">
+                  {formatCountdown(nextLifeMs)}
+                </span>
+              )}
+            </button>
 
-          {/* Coins */}
-          <div
-            aria-label={`Pièces : ${progress.coins}`}
-            className="game-pill-bar flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full min-h-[42px] sm:min-h-[44px] shrink-0"
-          >
-            <CoinIcon className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-            <span className="font-extrabold text-sm sm:text-lg text-[#2D241B] tabular-nums" data-testid="hud-coins">
-              {progress.coins}
-            </span>
+            {/* Coins */}
+            <div
+              aria-label={`Pièces : ${progress.coins}`}
+              className="game-pill-bar flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full min-h-[42px] sm:min-h-[44px] shrink-0"
+            >
+              <CoinIcon className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+              <span className="font-extrabold text-sm sm:text-lg text-[#2B2016] tabular-nums" data-testid="hud-coins">
+                {progress.coins}
+              </span>
+            </div>
+
+            {/* Stars */}
+            <div
+              aria-label={`Étoiles : ${progress.stars}`}
+              className="game-pill-bar flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full min-h-[42px] sm:min-h-[44px] shrink-0"
+            >
+              <StarIcon className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
+              <span className="font-extrabold text-sm sm:text-lg text-[#2B2016] tabular-nums" data-testid="hud-stars">
+                {progress.stars}
+              </span>
+            </div>
           </div>
 
-          {/* Stars */}
-          <div
-            aria-label={`Étoiles : ${progress.stars}`}
-            className="game-pill-bar flex items-center gap-1 sm:gap-1.5 px-2 sm:px-3 py-1 sm:py-1.5 rounded-full min-h-[42px] sm:min-h-[44px] shrink-0"
-          >
-            <StarIcon className="w-5 h-5 sm:w-6 sm:h-6 shrink-0" />
-            <span className="font-extrabold text-sm sm:text-lg text-[#2D241B] tabular-nums" data-testid="hud-stars">
-              {progress.stars}
-            </span>
+          {/* Right utility buttons: World Map + Settings */}
+          <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenWorldMap}
+              aria-label="Carte des territoires"
+              title="Carte des territoires"
+              className="btn-game-cream flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-2xl min-h-[42px] min-w-[42px] sm:min-h-[44px] sm:min-w-[44px] cursor-pointer font-bold text-sm"
+            >
+              <Map className="w-5 h-5 text-[#246A43] shrink-0" />
+              <span className="hidden sm:inline whitespace-nowrap">Territoires</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Réglages"
+              title="Réglages"
+              className="btn-game-cream flex items-center justify-center w-[42px] h-[42px] sm:w-11 sm:h-11 rounded-2xl cursor-pointer text-[#246A43]"
+            >
+              <Settings className="w-5 h-5" />
+            </button>
           </div>
         </div>
 
-        {/* Right utility buttons: World Map + Settings */}
-        <div className="pointer-events-auto flex items-center gap-1.5 sm:gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={onOpenWorldMap}
-            aria-label="Carte des territoires"
-            title="Carte des territoires"
-            className="btn-game-cream flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-2 rounded-2xl min-h-[42px] min-w-[42px] sm:min-h-[44px] sm:min-w-[44px] cursor-pointer font-bold text-sm"
+        {/* Discreet Living Garden Zone Compass & Desktop Zoom Strip */}
+        <div className="w-full flex items-center justify-between gap-2">
+          <nav
+            aria-label="Explorer les zones du jardin"
+            data-testid="garden-zone-compass"
+            className="pointer-events-auto inline-flex items-center p-0.5 rounded-full bg-[#FFF9EB]/92 border-[1.5px] border-[#96632E] shadow-sm"
           >
-            <Map className="w-5 h-5 text-[#246A43] shrink-0" />
-            <span className="hidden sm:inline whitespace-nowrap">Territoires</span>
-          </button>
+            {ZONE_TABS.map((z) => {
+              const unlocked = isZoneUnlocked(progress, z.id);
+              const isSelected = activeZone === z.id;
+              return (
+                <button
+                  key={z.id}
+                  type="button"
+                  data-testid={`zone-nav-${z.id}`}
+                  onClick={() => handleZoneSelect(z.id)}
+                  className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-extrabold flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${
+                    isSelected
+                      ? 'bg-[#246A43] text-[#FFFDF5] shadow-xs'
+                      : unlocked
+                        ? 'text-[#4B321A] hover:bg-[#F3E2BC]'
+                        : 'text-[#876D52] hover:bg-[#F3E2BC]/60'
+                  }`}
+                >
+                  {!unlocked && <Lock className="w-3 h-3 opacity-75 shrink-0" aria-hidden="true" />}
+                  <span>{z.label}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            aria-label="Réglages"
-            title="Réglages"
-            className="btn-game-cream flex items-center justify-center w-[42px] h-[42px] sm:w-11 sm:h-11 rounded-2xl cursor-pointer text-[#246A43]"
-          >
-            <Settings className="w-5 h-5" />
-          </button>
+          {/* Subtle optical zoom +/- controls on tablet/desktop */}
+          <div className="pointer-events-auto hidden sm:inline-flex items-center gap-1 p-0.5 rounded-full bg-[#FFF9EB]/92 border-[1.5px] border-[#96632E] shadow-sm">
+            <button
+              type="button"
+              onClick={() => onAdjustZoom(-0.2)}
+              aria-label="Dézoomer le jardin"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-[#4B321A] hover:bg-[#F3E2BC] cursor-pointer"
+            >
+              <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onAdjustZoom(0.2)}
+              aria-label="Zoomer sur le jardin"
+              className="w-7 h-7 rounded-full flex items-center justify-center text-[#4B321A] hover:bg-[#F3E2BC] cursor-pointer"
+            >
+              <ZoomIn className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       </div>
 

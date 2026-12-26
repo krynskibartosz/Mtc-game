@@ -7,6 +7,7 @@ import {
   completeTaskTransaction,
   createInitialProgress,
   finalizeFailedOrAbandonedAttempt,
+  getAvailableTasks,
   getDiscoveredSpeciesCount,
   getNextUncompletedLevelId,
   getPostVictoryRecommendation,
@@ -742,6 +743,15 @@ export default function App() {
     return TASKS.find((t) => t.id === targetTaskId)?.title ?? null;
   }, [progress.completedTasks, targetTaskId]);
 
+  const nextGardenTask = useMemo(() => {
+    const available = getAvailableTasks(progress);
+    if (targetTaskId && !progress.completedTasks[targetTaskId]) {
+      const targeted = available.find((t) => t.id === targetTaskId);
+      if (targeted) return targeted;
+    }
+    return available[0] ?? null;
+  }, [progress, targetTaskId]);
+
   const victoryRecommendation = useMemo(() => {
     if (!victorySummary) return null;
     return getPostVictoryRecommendation(progress, victorySummary.levelId, targetTaskId);
@@ -823,6 +833,14 @@ export default function App() {
             onOpenLivesHelp={() => {
               sound.click();
               setShowLivesModal(true);
+            }}
+            onFocusZone={(zoneId) => {
+              sound.click();
+              bridge.focusZone(zoneId);
+            }}
+            onAdjustZoom={(delta) => {
+              sound.click();
+              bridge.adjustGardenZoom(delta);
             }}
           />
         )}
@@ -932,6 +950,11 @@ export default function App() {
         <BiodexModal
           progress={progress}
           initialSpeciesId={biodexInitialSpecies}
+          onFocusSpeciesInGarden={(spId) => {
+            sound.click();
+            setShowBiodex(false);
+            bridge.focusSpecies(spId);
+          }}
           onClose={() => setShowBiodex(false)}
         />
       )}
@@ -946,6 +969,11 @@ export default function App() {
             setPendingSpeciesCard(null);
             setBiodexInitialSpecies(spId);
             setShowBiodex(true);
+          }}
+          onFocusInGarden={(spId) => {
+            sound.click();
+            setPendingSpeciesCard(null);
+            bridge.focusSpecies(spId);
           }}
           onClose={() => setPendingSpeciesCard(null)}
         />
@@ -1034,6 +1062,9 @@ export default function App() {
           starsEarned={victorySummary.starsEarned}
           coinsEarned={victorySummary.coinsEarned}
           isFirstClear={victorySummary.isFirstClear}
+          starsTotal={progress.stars}
+          nextTaskTitle={nextGardenTask?.title ?? null}
+          nextTaskStarCost={nextGardenTask?.starCost ?? null}
           recommendation={victoryRecommendation}
           onPrimaryAction={handleVictoryPrimary}
           onSecondaryAction={handleVictorySecondary}

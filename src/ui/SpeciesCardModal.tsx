@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Binoculars, CheckCircle2, BookOpen, X } from 'lucide-react';
+import { Binoculars, CheckCircle2, BookOpen, MapPin, X } from 'lucide-react';
 import { SPECIES_BY_ID } from '../data/species';
 import { SpeciesIllustration } from '../assets/speciesArt';
 import { sound } from '../game/sound';
@@ -11,14 +11,15 @@ interface SpeciesCardModalProps {
   isNewSpecies: boolean;
   onConfirmReveal: () => void;
   onOpenInBiodex: (speciesId: string) => void;
+  onFocusInGarden?: (speciesId: string) => void;
   onClose: () => void;
 }
 
 /**
- * Two-beat voluntary wildlife encounter card:
- * 1) Short live observation vignette in the garden framed by subtle naturalist viewfinder marks —
+ * Two-beat voluntary wildlife encounter card (Alba-inspired naturalist viewfinder):
+ * 1) Live observation vignette framed by delicate optical reticles & habitat caption —
  *    player can explicitly reveal OR dismiss ("Plus tard" / X / Escape) without recording or blocking.
- * 2) Reveals the illustrated Biodex species card with verified fact once voluntarily confirmed.
+ * 2) Sunlit optical shutter flash + inked "Observé" botanical stamp reveal the full painted plate.
  */
 export function SpeciesCardModal({
   speciesId,
@@ -26,6 +27,7 @@ export function SpeciesCardModal({
   isNewSpecies,
   onConfirmReveal,
   onOpenInBiodex,
+  onFocusInGarden,
   onClose,
 }: SpeciesCardModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
@@ -48,7 +50,8 @@ export function SpeciesCardModal({
       role="dialog"
       aria-modal="true"
       aria-label={revealed ? `Carte Biodex : ${sp.commonName}` : `Observation : ${obs.title}`}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/65 animate-backdrop-in"
+      data-testid="species-card-modal"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#142316]/68 animate-backdrop-in"
     >
       <div className="game-panel w-full max-w-sm rounded-3xl overflow-hidden animate-modal-in">
         {/* Top banner with explicit close control */}
@@ -65,7 +68,7 @@ export function SpeciesCardModal({
             type="button"
             onClick={onClose}
             aria-label="Fermer l’observation"
-            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl bg-[#FFF7E4]/90 border border-[#A56B35] flex items-center justify-center text-[#3A2207] hover:bg-[#FFF7E4] cursor-pointer"
+            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-xl bg-[#FFF7E4]/92 border border-[#A56B35] flex items-center justify-center text-[#3A2207] hover:bg-[#FFF7E4] cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -73,19 +76,43 @@ export function SpeciesCardModal({
 
         <div className="p-5 space-y-4 text-center">
           <div
-            className={`relative rounded-2xl overflow-hidden border-2 border-[#C8A874] aspect-[4/3] w-full ${
+            className={`relative rounded-2xl overflow-hidden border-2 border-[#C8A874] aspect-[4/3] w-full shadow-inner ${
               revealed ? 'animate-species-reveal' : ''
             }`}
           >
             <SpeciesIllustration speciesId={sp.id} observationId={obs.id} discovered={revealed} />
-            {/* Subtle Alba-inspired botanical viewfinder corner brackets before reveal */}
+
+            {/* Pre-reveal Alba-inspired optical viewfinder */}
             {!revealed && (
-              <div aria-hidden="true" className="pointer-events-none absolute inset-3">
-                <span className="absolute top-0 left-0 w-4 h-4 border-t-2 border-l-2 border-[#FFF8E4]/90 rounded-tl-sm" />
-                <span className="absolute top-0 right-0 w-4 h-4 border-t-2 border-r-2 border-[#FFF8E4]/90 rounded-tr-sm" />
-                <span className="absolute bottom-0 left-0 w-4 h-4 border-b-2 border-l-2 border-[#FFF8E4]/90 rounded-bl-sm" />
-                <span className="absolute bottom-0 right-0 w-4 h-4 border-b-2 border-r-2 border-[#FFF8E4]/90 rounded-br-sm" />
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                <div className="absolute inset-3">
+                  <span className="absolute top-0 left-0 w-5 h-5 border-t-2 border-l-2 border-[#FFF8E4]/95 rounded-tl-sm" />
+                  <span className="absolute top-0 right-0 w-5 h-5 border-t-2 border-r-2 border-[#FFF8E4]/95 rounded-tr-sm" />
+                  <span className="absolute bottom-0 left-0 w-5 h-5 border-b-2 border-l-2 border-[#FFF8E4]/95 rounded-bl-sm" />
+                  <span className="absolute bottom-0 right-0 w-5 h-5 border-b-2 border-r-2 border-[#FFF8E4]/95 rounded-br-sm" />
+                </div>
+                {/* Delicate center optical focus reticle */}
+                <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-11 h-11 rounded-full border border-[#FFF8E4]/75 flex items-center justify-center">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#FFF8E4]/85" />
+                </div>
+                {/* Habitat caption inside lower viewfinder */}
+                <div className="absolute bottom-2.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-[#241A10]/70 text-[#FFF8E4] text-[10px] font-bold whitespace-nowrap">
+                  {sp.game.firstLocationLabel}
+                </div>
               </div>
+            )}
+
+            {/* Post-reveal sunlit shutter flash + inked botanical stamp */}
+            {revealed && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[#FFFDF0] animate-shutter-flash"
+                />
+                <span className="field-stamp animate-stamp-drop absolute top-2.5 left-2.5 text-[10px] tracking-[0.07em]">
+                  Observé · Biodex
+                </span>
+              </>
             )}
           </div>
 
@@ -118,8 +145,10 @@ export function SpeciesCardModal({
           ) : (
             <>
               <div>
-                <h3 className="font-display font-extrabold text-2xl text-[#2D241B]">{sp.commonName}</h3>
-                <p className="text-xs italic font-semibold text-[#6B421F]">
+                <h3 className="font-display font-extrabold text-2xl text-[#2D241B] leading-tight">
+                  {sp.commonName}
+                </h3>
+                <p className="text-xs italic font-semibold text-[#6B421F] mt-0.5">
                   {sp.scientificName} · {sp.group}
                 </p>
               </div>
@@ -144,9 +173,10 @@ export function SpeciesCardModal({
                 </button>
                 <button
                   type="button"
-                  onClick={onClose}
-                  className="btn-game-gold py-2.5 px-3 rounded-xl text-xs font-extrabold min-h-[44px] cursor-pointer"
+                  onClick={() => (onFocusInGarden ? onFocusInGarden(sp.id) : onClose())}
+                  className="btn-game-gold py-2.5 px-3 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 min-h-[44px] cursor-pointer"
                 >
+                  <MapPin className="w-3.5 h-3.5" />
                   Voir au jardin
                 </button>
               </div>
@@ -157,3 +187,4 @@ export function SpeciesCardModal({
     </div>
   );
 }
+

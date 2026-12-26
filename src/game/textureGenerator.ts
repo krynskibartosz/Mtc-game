@@ -20,228 +20,354 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     tex.refresh();
   };
 
-  // === 1. FIVE NORMAL MATCH-3 PIECES (128x128) ===
+  // === 1. FIVE SCULPTED VOLUMETRIC MATCH-3 PIECES (128x128, Direction A+B Botanique Tactile) ===
 
-  // Green Leaf
+  // Green Leaf — glossy sunlit botanical leaf with morning dewdrop & warm rim light
   make('piece_leaf', 128, 128, (ctx) => {
     ctx.save();
-    // Contact shadow
-    ctx.fillStyle = 'rgba(30, 50, 20, 0.22)';
+    // Soft feathered drop shadow
+    const sh = ctx.createRadialGradient(66, 108, 4, 66, 108, 36);
+    sh.addColorStop(0, 'rgba(22, 48, 18, 0.34)');
+    sh.addColorStop(0.65, 'rgba(22, 48, 18, 0.14)');
+    sh.addColorStop(1, 'rgba(22, 48, 18, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(66, 108, 34, 10, 0, 0, Math.PI * 2);
+    ctx.ellipse(66, 108, 36, 11, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Stem
-    ctx.strokeStyle = '#1D5432';
-    ctx.lineWidth = 7;
+    // Sculpted woody stem
+    ctx.strokeStyle = '#1B4B2A';
+    ctx.lineWidth = 7.5;
     ctx.beginPath();
-    ctx.moveTo(30, 98);
-    ctx.quadraticCurveTo(46, 86, 54, 78);
+    ctx.moveTo(27, 100);
+    ctx.quadraticCurveTo(44, 88, 54, 78);
+    ctx.stroke();
+    ctx.strokeStyle = '#7DC448';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(28, 98.5);
+    ctx.quadraticCurveTo(44, 86.5, 53, 77);
     ctx.stroke();
 
-    // Leaf body
-    const grad = ctx.createLinearGradient(28, 22, 100, 100);
-    grad.addColorStop(0, '#A7DC5A');
-    grad.addColorStop(0.55, '#64AE3B');
-    grad.addColorStop(1, '#246A43');
+    // Volumetric emerald-chartreuse leaf blade
+    const grad = ctx.createRadialGradient(50, 42, 6, 66, 62, 58);
+    grad.addColorStop(0, '#D4F572');
+    grad.addColorStop(0.35, '#89CE45');
+    grad.addColorStop(0.75, '#469633');
+    grad.addColorStop(1, '#1E5B34');
     ctx.fillStyle = grad;
-    ctx.strokeStyle = '#19492C';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#174527';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(34, 92);
-    ctx.bezierCurveTo(22, 46, 62, 14, 102, 22);
-    ctx.bezierCurveTo(106, 66, 78, 106, 34, 92);
+    ctx.moveTo(32, 93);
+    ctx.bezierCurveTo(18, 46, 59, 12, 104, 21);
+    ctx.bezierCurveTo(108, 68, 79, 108, 32, 93);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Central vein & side veins
-    ctx.strokeStyle = 'rgba(235, 255, 205, 0.75)';
-    ctx.lineWidth = 3.5;
+    // Subtle shaded lower-right lobe fold for 3D curvature
+    ctx.save();
+    ctx.clip();
+    const foldGrad = ctx.createLinearGradient(54, 58, 98, 98);
+    foldGrad.addColorStop(0, 'rgba(20, 62, 32, 0)');
+    foldGrad.addColorStop(1, 'rgba(15, 52, 28, 0.32)');
+    ctx.fillStyle = foldGrad;
     ctx.beginPath();
-    ctx.moveTo(39, 87);
-    ctx.quadraticCurveTo(64, 60, 92, 31);
-    ctx.moveTo(56, 71);
-    ctx.lineTo(52, 48);
-    ctx.moveTo(70, 56);
-    ctx.lineTo(68, 36);
-    ctx.moveTo(64, 65);
-    ctx.lineTo(84, 66);
+    ctx.moveTo(32, 93);
+    ctx.quadraticCurveTo(68, 60, 104, 21);
+    ctx.lineTo(118, 118);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    // Luminous sunlit central & arched lateral veins
+    ctx.strokeStyle = 'rgba(244, 255, 214, 0.85)';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(37, 88);
+    ctx.quadraticCurveTo(64, 59, 95, 29);
+    ctx.stroke();
+    ctx.lineWidth = 2.2;
+    ctx.strokeStyle = 'rgba(232, 252, 195, 0.68)';
+    ctx.beginPath();
+    ctx.moveTo(52, 73);
+    ctx.quadraticCurveTo(49, 58, 52, 45);
+    ctx.moveTo(67, 58);
+    ctx.quadraticCurveTo(66, 44, 71, 33);
+    ctx.moveTo(61, 66);
+    ctx.quadraticCurveTo(75, 67, 86, 63);
+    ctx.moveTo(74, 52);
+    ctx.quadraticCurveTo(85, 52, 93, 47);
     ctx.stroke();
 
-    // Glossy specular dot
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.55)';
+    // Glossy botanical specular arc + tiny morning dewdrop
+    ctx.fillStyle = 'rgba(255, 255, 240, 0.56)';
     ctx.beginPath();
-    ctx.ellipse(54, 42, 12, 5, -0.6, 0, Math.PI * 2);
+    ctx.ellipse(52, 40, 14, 5.5, -0.58, 0, Math.PI * 2);
+    ctx.fill();
+    const dewG = ctx.createRadialGradient(78, 45, 1, 80, 47, 6);
+    dewG.addColorStop(0, '#FFFFFF');
+    dewG.addColorStop(0.5, '#C4F6FF');
+    dewG.addColorStop(1, 'rgba(60, 150, 140, 0.6)');
+    ctx.fillStyle = dewG;
+    ctx.beginPath();
+    ctx.ellipse(80, 47, 5.5, 4.2, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(78.2, 45.4, 1.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });
 
-  // Red Berry (raspberry cluster silhouette)
+  // Red Berry — plump jewel-like crimson raspberry cluster with sculpted calyx crown
   make('piece_berry', 128, 128, (ctx) => {
     ctx.save();
-    ctx.fillStyle = 'rgba(60, 16, 16, 0.22)';
+    const sh = ctx.createRadialGradient(64, 110, 4, 64, 110, 34);
+    sh.addColorStop(0, 'rgba(68, 14, 18, 0.34)');
+    sh.addColorStop(0.65, 'rgba(68, 14, 18, 0.14)');
+    sh.addColorStop(1, 'rgba(68, 14, 18, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(64, 110, 32, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(64, 110, 34, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    // Drupelets
+    // Soft dark crimson core behind drupelets for unified silhouette cohesion
+    ctx.fillStyle = '#6D101B';
+    ctx.beginPath();
+    ctx.arc(64, 68, 34, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Layered volumetric ruby drupelets (back to front)
     const drupes: Array<[number, number, number]> = [
-      [48, 52, 17], [80, 52, 17], [64, 46, 17],
-      [40, 70, 16], [88, 70, 16], [56, 68, 17], [72, 68, 17],
-      [48, 86, 15], [80, 86, 15], [64, 92, 16],
+      [47, 52, 16.5], [81, 52, 16.5], [64, 46, 17],
+      [39, 71, 16], [89, 71, 16],
+      [49, 89, 15.5], [79, 89, 15.5], [64, 95, 16.5],
+      [55, 70, 17], [73, 70, 17], [64, 65, 17.5],
     ];
     for (const [x, y, r] of drupes) {
-      const g = ctx.createRadialGradient(x - 5, y - 5, 2, x, y, r);
-      g.addColorStop(0, '#FF8C7A');
-      g.addColorStop(0.45, '#E43D3D');
-      g.addColorStop(1, '#961923');
+      const g = ctx.createRadialGradient(x - r * 0.34, y - r * 0.34, 1.5, x, y, r);
+      g.addColorStop(0, '#FFB0A0');
+      g.addColorStop(0.32, '#F04A4A');
+      g.addColorStop(0.75, '#C41D2E');
+      g.addColorStop(1, '#780D1B');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#681018';
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = '#5D0A14';
+      ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(x, y, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255, 235, 230, 0.65)';
+      // Translucent berry gloss glint
+      ctx.fillStyle = 'rgba(255, 240, 236, 0.72)';
       ctx.beginPath();
-      ctx.arc(x - 4, y - 5, r * 0.26, 0, Math.PI * 2);
+      ctx.ellipse(x - r * 0.32, y - r * 0.34, r * 0.28, r * 0.18, -0.5, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Green crown leaves on top
-    ctx.fillStyle = '#5CA83A';
-    ctx.strokeStyle = '#1D522D';
-    ctx.lineWidth = 4;
+    // Sculpted sunlit leafy green calyx crown
+    const calyxG = ctx.createLinearGradient(36, 20, 92, 46);
+    calyxG.addColorStop(0, '#A5DC5A');
+    calyxG.addColorStop(0.55, '#59A638');
+    calyxG.addColorStop(1, '#246633');
+    ctx.fillStyle = calyxG;
+    ctx.strokeStyle = '#194624';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
     ctx.moveTo(64, 38);
-    ctx.quadraticCurveTo(42, 20, 34, 36);
-    ctx.quadraticCurveTo(50, 40, 64, 42);
-    ctx.quadraticCurveTo(78, 40, 94, 36);
-    ctx.quadraticCurveTo(86, 20, 64, 38);
+    ctx.quadraticCurveTo(44, 16, 31, 34);
+    ctx.quadraticCurveTo(48, 39, 64, 42);
+    ctx.quadraticCurveTo(80, 39, 97, 34);
+    ctx.quadraticCurveTo(84, 16, 64, 38);
+    ctx.closePath();
     ctx.fill();
+    ctx.stroke();
+    // Little top stem nub
+    ctx.strokeStyle = '#23592E';
+    ctx.lineWidth = 4.2;
+    ctx.beginPath();
+    ctx.moveTo(64, 35);
+    ctx.quadraticCurveTo(66, 24, 70, 19);
     ctx.stroke();
     ctx.restore();
   });
 
-  // Blue Water Drop
+  // Blue Water Drop — crystalline sapphire-turquoise dewdrop with internal caustic glow
   make('piece_drop', 128, 128, (ctx) => {
     ctx.save();
-    ctx.fillStyle = 'rgba(20, 56, 72, 0.22)';
+    const sh = ctx.createRadialGradient(64, 110, 4, 64, 110, 32);
+    sh.addColorStop(0, 'rgba(18, 56, 78, 0.34)');
+    sh.addColorStop(0.65, 'rgba(18, 56, 78, 0.14)');
+    sh.addColorStop(1, 'rgba(18, 56, 78, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(64, 110, 30, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(64, 110, 32, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    const grad = ctx.createRadialGradient(50, 54, 8, 64, 72, 48);
-    grad.addColorStop(0, '#B5F3FF');
-    grad.addColorStop(0.4, '#4AB6D6');
-    grad.addColorStop(1, '#1E6E96');
+    // Rich refractive water body
+    const grad = ctx.createRadialGradient(49, 52, 5, 64, 72, 52);
+    grad.addColorStop(0, '#E3FCFF');
+    grad.addColorStop(0.28, '#7BE0F5');
+    grad.addColorStop(0.68, '#2C99C7');
+    grad.addColorStop(1, '#145885');
     ctx.fillStyle = grad;
-    ctx.strokeStyle = '#124663';
-    ctx.lineWidth = 5;
+    ctx.strokeStyle = '#0E3E5E';
+    ctx.lineWidth = 3.2;
     ctx.beginPath();
-    ctx.moveTo(64, 18);
-    ctx.bezierCurveTo(96, 56, 102, 82, 92, 98);
-    ctx.bezierCurveTo(80, 112, 48, 112, 36, 98);
-    ctx.bezierCurveTo(26, 82, 32, 56, 64, 18);
+    ctx.moveTo(64, 16);
+    ctx.bezierCurveTo(97, 54, 104, 82, 93, 99);
+    ctx.bezierCurveTo(80, 114, 48, 114, 35, 99);
+    ctx.bezierCurveTo(24, 82, 31, 54, 64, 16);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
 
-    // Inner bright reflection arc
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+    // Luminous bottom internal caustic refraction arc
+    ctx.save();
+    ctx.clip();
+    const caustic = ctx.createRadialGradient(68, 98, 2, 66, 94, 28);
+    caustic.addColorStop(0, 'rgba(188, 252, 255, 0.78)');
+    caustic.addColorStop(0.6, 'rgba(116, 228, 248, 0.25)');
+    caustic.addColorStop(1, 'rgba(116, 228, 248, 0)');
+    ctx.fillStyle = caustic;
     ctx.beginPath();
-    ctx.ellipse(49, 64, 7, 15, 0.28, 0, Math.PI * 2);
+    ctx.ellipse(66, 94, 28, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    // Crisp specular glass reflection + pinpoint highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
+    ctx.beginPath();
+    ctx.ellipse(48, 65, 6.5, 16, 0.26, 0, Math.PI * 2);
     ctx.fill();
     ctx.beginPath();
-    ctx.arc(54, 44, 4.5, 0, Math.PI * 2);
+    ctx.arc(54, 43, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.beginPath();
+    ctx.ellipse(78, 91, 9, 3.6, -0.42, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   });
 
-  // Purple 5-Petal Flower
+  // Purple 5-Petal Flower — sculpted amethyst blossom with velvety golden pollen heart
   make('piece_flower', 128, 128, (ctx) => {
     ctx.save();
-    ctx.fillStyle = 'rgba(55, 22, 70, 0.22)';
+    const sh = ctx.createRadialGradient(64, 110, 4, 64, 110, 34);
+    sh.addColorStop(0, 'rgba(54, 18, 72, 0.34)');
+    sh.addColorStop(0.65, 'rgba(54, 18, 72, 0.14)');
+    sh.addColorStop(1, 'rgba(54, 18, 72, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(64, 110, 32, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(64, 110, 34, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     const cx = 64;
     const cy = 64;
     for (let i = 0; i < 5; i++) {
       const a = (i * Math.PI * 2) / 5 - Math.PI / 2;
-      const px = cx + Math.cos(a) * 26;
-      const py = cy + Math.sin(a) * 26;
-      const g = ctx.createRadialGradient(px - 4, py - 4, 3, px, py, 24);
-      g.addColorStop(0, '#E3A8FF');
-      g.addColorStop(0.55, '#9F53DB');
-      g.addColorStop(1, '#632896');
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(a);
+      const g = ctx.createRadialGradient(22, -5, 3, 27, 0, 26);
+      g.addColorStop(0, '#F4CCFF');
+      g.addColorStop(0.4, '#BC6CF0');
+      g.addColorStop(0.82, '#8638BE');
+      g.addColorStop(1, '#541D82');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#43176B';
-      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#3D1361';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.arc(px, py, 21, 0, Math.PI * 2);
+      ctx.ellipse(27, 0, 23, 19.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      // Delicate sunlit petal crease highlight
+      ctx.strokeStyle = 'rgba(255, 240, 255, 0.45)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.quadraticCurveTo(27, -2, 39, 0);
+      ctx.stroke();
+      ctx.restore();
     }
 
-    // Golden center
-    const cg = ctx.createRadialGradient(60, 60, 2, 64, 64, 17);
-    cg.addColorStop(0, '#FFF5A8');
-    cg.addColorStop(0.6, '#F4BB42');
-    cg.addColorStop(1, '#C57B14');
+    // Velvety golden pollen center with embossed halo
+    const cg = ctx.createRadialGradient(59, 58, 2, 64, 64, 19);
+    cg.addColorStop(0, '#FFFAC2');
+    cg.addColorStop(0.5, '#F6BE42');
+    cg.addColorStop(1, '#B86E0E');
     ctx.fillStyle = cg;
-    ctx.strokeStyle = '#6E4108';
-    ctx.lineWidth = 4;
+    ctx.strokeStyle = '#6B3E07';
+    ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(cx, cy, 16, 0, Math.PI * 2);
+    ctx.arc(cx, cy, 17, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+
+    // Tiny sunlit pollen stamens
+    ctx.fillStyle = 'rgba(255, 252, 224, 0.78)';
+    for (let i = 0; i < 6; i++) {
+      const sa = (i * Math.PI * 2) / 6;
+      ctx.beginPath();
+      ctx.arc(cx + Math.cos(sa) * 7.5, cy + Math.sin(sa) * 7.5, 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   });
 
-  // Golden Seed / Hazelnut-Acorn Twin
+  // Golden Seed — burnished honey-amber twin botanical seeds (distinct silhouette & luster vs crates)
   make('piece_seed', 128, 128, (ctx) => {
     ctx.save();
-    ctx.fillStyle = 'rgba(65, 42, 10, 0.22)';
+    const sh = ctx.createRadialGradient(64, 110, 4, 64, 110, 34);
+    sh.addColorStop(0, 'rgba(68, 42, 8, 0.34)');
+    sh.addColorStop(0.65, 'rgba(68, 42, 8, 0.14)');
+    sh.addColorStop(1, 'rgba(68, 42, 8, 0)');
+    ctx.fillStyle = sh;
     ctx.beginPath();
-    ctx.ellipse(64, 110, 32, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(64, 110, 34, 10, 0, 0, Math.PI * 2);
     ctx.fill();
 
     const drawGrain = (x: number, y: number, rot: number) => {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(rot);
-      const g = ctx.createLinearGradient(-16, -28, 18, 28);
-      g.addColorStop(0, '#FFF09E');
-      g.addColorStop(0.45, '#F4BB42');
-      g.addColorStop(1, '#BD7A18');
+      const g = ctx.createRadialGradient(-7, -14, 3, 0, 2, 34);
+      g.addColorStop(0, '#FFF8C4');
+      g.addColorStop(0.35, '#FBD058');
+      g.addColorStop(0.75, '#DE9622');
+      g.addColorStop(1, '#9E5D0E');
       ctx.fillStyle = g;
-      ctx.strokeStyle = '#6C420B';
-      ctx.lineWidth = 4.5;
+      ctx.strokeStyle = '#603608';
+      ctx.lineWidth = 2.8;
       ctx.beginPath();
-      ctx.ellipse(0, 0, 19, 32, 0, 0, Math.PI * 2);
+      ctx.moveTo(0, -33);
+      ctx.bezierCurveTo(22, -22, 23, 20, 0, 33);
+      ctx.bezierCurveTo(-23, 20, -22, -22, 0, -33);
+      ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
-      ctx.strokeStyle = 'rgba(120, 72, 12, 0.55)';
-      ctx.lineWidth = 3;
+      // Natural seed groove
+      ctx.strokeStyle = 'rgba(116, 66, 10, 0.5)';
+      ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(0, -24);
-      ctx.quadraticCurveTo(5, 0, 0, 24);
+      ctx.quadraticCurveTo(4.5, 0, 0, 24);
       ctx.stroke();
 
-      ctx.fillStyle = 'rgba(255, 255, 235, 0.65)';
+      // Glossy specular ridge
+      ctx.fillStyle = 'rgba(255, 254, 236, 0.72)';
       ctx.beginPath();
-      ctx.ellipse(-6, -12, 4, 9, 0.2, 0, Math.PI * 2);
+      ctx.ellipse(-7, -10, 4.2, 11, 0.18, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     };
 
-    drawGrain(50, 68, -0.35);
-    drawGrain(78, 60, 0.35);
+    drawGrain(49, 69, -0.34);
+    drawGrain(79, 60, 0.34);
     ctx.restore();
   });
 
@@ -2683,232 +2809,661 @@ export function ensureGameTextures(scene: Phaser.Scene) {
     ctx.setLineDash([]);
   });
 
-  // === 6. WORLD WILDLIFE TOKENS (64x64) ===
-  const drawWorldToken = (id: string, bg: string, drawMark: (ctx: CanvasRenderingContext2D) => void) => {
-    make(`world_${id}`, 64, 64, (ctx) => {
-      ctx.fillStyle = 'rgba(20, 32, 15, 0.26)';
+  // === 6. ORGANIC LIVING WORLD WILDLIFE & FLORA MINIATURES (72x72, ZERO sticker discs!) ===
+  const drawLivingSpecies = (id: string, drawBody: (ctx: CanvasRenderingContext2D) => void) => {
+    make(`world_${id}`, 72, 72, (ctx) => {
+      ctx.save();
+      // Soft feathered ground/perch contact shadow integrating the creature directly onto the meadow
+      const sh = ctx.createRadialGradient(36, 56, 3, 36, 56, 22);
+      sh.addColorStop(0, 'rgba(18, 36, 14, 0.38)');
+      sh.addColorStop(0.6, 'rgba(18, 36, 14, 0.14)');
+      sh.addColorStop(1, 'rgba(18, 36, 14, 0)');
+      ctx.fillStyle = sh;
       ctx.beginPath();
-      ctx.ellipse(32, 54, 18, 6, 0, 0, Math.PI * 2);
+      ctx.ellipse(36, 56, 22, 7.5, 0, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = bg;
-      ctx.strokeStyle = '#FFF7E4';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.arc(32, 30, 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      drawMark(ctx);
+      drawBody(ctx);
+      ctx.restore();
     });
   };
 
-  drawWorldToken('paquerette', '#529A42', (ctx) => {
-    ctx.fillStyle = '#FFFFFF';
-    for (let i = 0; i < 8; i++) {
-      const a = (i * Math.PI) / 4;
+  // Pâquerette — natural sunlit cluster of wild meadow daisies
+  drawLivingSpecies('paquerette', (ctx) => {
+    // Low leafy rosette
+    ctx.fillStyle = '#4B8E38';
+    ctx.strokeStyle = '#244F1E';
+    ctx.lineWidth = 1.4;
+    for (const [lx, ly, rot] of [[24, 50, -0.5], [48, 50, 0.5], [36, 52, 0]]) {
       ctx.beginPath();
-      ctx.ellipse(32 + Math.cos(a) * 9, 30 + Math.sin(a) * 9, 5, 3, a, 0, Math.PI * 2);
+      ctx.ellipse(lx, ly, 10, 4.5, rot, 0, Math.PI * 2);
       ctx.fill();
+      ctx.stroke();
     }
-    ctx.fillStyle = '#F4BB42';
+    // Delicate stalks
+    ctx.strokeStyle = '#3B7830';
+    ctx.lineWidth = 2.4;
     ctx.beginPath();
-    ctx.arc(32, 30, 5.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(35, 51);
+    ctx.quadraticCurveTo(33, 40, 36, 30);
+    ctx.moveTo(38, 51);
+    ctx.quadraticCurveTo(46, 44, 50, 38);
+    ctx.moveTo(32, 51);
+    ctx.quadraticCurveTo(25, 45, 22, 40);
+    ctx.stroke();
+
+    const drawDaisy = (cx: number, cy: number, s: number) => {
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5;
+        ctx.fillStyle = i % 2 === 0 ? '#FFFFFF' : '#FFF8E8';
+        ctx.strokeStyle = 'rgba(140, 122, 92, 0.45)';
+        ctx.lineWidth = 0.8;
+        ctx.beginPath();
+        ctx.ellipse(cx + Math.cos(a) * 8 * s, cy + Math.sin(a) * 8 * s, 5.2 * s, 2.5 * s, a, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      const cg = ctx.createRadialGradient(cx - 1.5, cy - 1.5, 1, cx, cy, 5.5 * s);
+      cg.addColorStop(0, '#FFF18A');
+      cg.addColorStop(0.65, '#F4BB42');
+      cg.addColorStop(1, '#B87612');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 5 * s, 0, Math.PI * 2);
+      ctx.fill();
+    };
+    drawDaisy(22, 39, 0.72);
+    drawDaisy(50, 37, 0.76);
+    drawDaisy(36, 28, 1.05);
   });
 
-  drawWorldToken('trefle_pres', '#4C9344', (ctx) => {
-    ctx.fillStyle = '#D85F9E';
+  // Trèfle des prés — lush purple-pink clover blossoms with trifoliate leaves
+  drawLivingSpecies('trefle_pres', (ctx) => {
+    ctx.strokeStyle = '#347434';
+    ctx.lineWidth = 2.6;
     ctx.beginPath();
-    ctx.arc(32, 28, 10, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#F29CC8';
-    ctx.beginPath();
-    ctx.arc(30, 25, 4, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.moveTo(36, 54);
+    ctx.quadraticCurveTo(34, 42, 36, 28);
+    ctx.moveTo(36, 52);
+    ctx.quadraticCurveTo(46, 44, 51, 36);
+    ctx.stroke();
+    // Trifoliate leaves with pale chevron
+    for (const [lx, ly, rot] of [[24, 46, -0.45], [48, 48, 0.4], [36, 51, 0.05]]) {
+      ctx.fillStyle = '#529B3F';
+      ctx.strokeStyle = '#204A22';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 9.5, 6, rot, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(220, 248, 180, 0.72)';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(lx - 4, ly + 1);
+      ctx.quadraticCurveTo(lx, ly - 2.5, lx + 4, ly + 1);
+      ctx.stroke();
+    }
+    const drawCloverHead = (cx: number, cy: number, r: number) => {
+      const offsets = [[-5, 3], [5, 3], [-6, -2], [6, -2], [0, -5], [0, 2]];
+      for (const [ox, oy] of offsets) {
+        const g = ctx.createRadialGradient(cx + ox - 1, cy + oy - 1, 1, cx + ox, cy + oy, r);
+        g.addColorStop(0, '#FFBCE0');
+        g.addColorStop(0.55, '#DC62A2');
+        g.addColorStop(1, '#8C2A5E');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(cx + ox, cy + oy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+    drawCloverHead(50, 35, 4.4);
+    drawCloverHead(36, 26, 6.2);
   });
 
-  drawWorldToken('coccinelle', '#74B044', (ctx) => {
-    ctx.fillStyle = '#E03C31';
-    ctx.strokeStyle = '#2B1610';
-    ctx.lineWidth = 2.5;
+  // Coccinelle — glossy scarlet 7-spot ladybird perched on a sunlit green leaf
+  drawLivingSpecies('coccinelle', (ctx) => {
+    // Perched leaf base
+    const lg = ctx.createLinearGradient(14, 34, 58, 56);
+    lg.addColorStop(0, '#96D052');
+    lg.addColorStop(1, '#367532');
+    ctx.fillStyle = lg;
+    ctx.strokeStyle = '#1E4A22';
+    ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.arc(32, 32, 11, 0, Math.PI * 2);
+    ctx.ellipse(36, 46, 21, 10, -0.15, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#241814';
-    ctx.beginPath();
-    ctx.arc(32, 20, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-    for (const [dx, dy] of [[28, 30], [36, 30], [32, 36]]) {
-      ctx.beginPath();
-      ctx.arc(dx, dy, 2.2, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
 
-  drawWorldToken('rougegorge', '#4C8C68', (ctx) => {
-    ctx.fillStyle = '#8F6A48';
-    ctx.beginPath();
-    ctx.ellipse(32, 33, 12, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#ED6A3C';
-    ctx.beginPath();
-    ctx.arc(35, 31, 7.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#231812';
-    ctx.beginPath();
-    ctx.arc(37, 26, 2, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  drawWorldToken('ortie', '#2F7540', (ctx) => {
-    ctx.fillStyle = '#87BA48';
-    ctx.strokeStyle = '#194524';
+    // Glossy domed red shell
+    const bg = ctx.createRadialGradient(31, 31, 2, 36, 38, 16);
+    bg.addColorStop(0, '#FF7B6B');
+    bg.addColorStop(0.42, '#E2352C');
+    bg.addColorStop(1, '#8A1514');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = '#2A1410';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(32, 14);
-    ctx.lineTo(44, 28);
-    ctx.lineTo(38, 44);
-    ctx.lineTo(26, 44);
-    ctx.lineTo(20, 28);
+    ctx.ellipse(36, 38, 13, 14.5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Wing seam & head
+    ctx.strokeStyle = '#221410';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(38, 25);
+    ctx.lineTo(34, 51);
+    ctx.stroke();
+    ctx.fillStyle = '#231A17';
+    ctx.beginPath();
+    ctx.ellipse(39, 23, 7, 5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFF7E4';
+    ctx.beginPath();
+    ctx.arc(36, 22, 1.5, 0, Math.PI * 2);
+    ctx.arc(42, 23, 1.5, 0, Math.PI * 2);
+    ctx.fill();
+    // Classic black spots
+    ctx.fillStyle = '#1E1512';
+    for (const [dx, dy, r] of [[30, 34, 2.3], [42, 36, 2.3], [31, 43, 2.1], [41, 44, 2.1], [36.5, 31, 2.1]]) {
+      ctx.beginPath();
+      ctx.arc(dx, dy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Specular shell highlight
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+    ctx.beginPath();
+    ctx.ellipse(31, 31, 3.6, 1.8, -0.5, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Rougegorge familier — plump sunlit robin perched freely (no badge!)
+  drawLivingSpecies('rougegorge', (ctx) => {
+    // Slender legs
+    ctx.strokeStyle = '#4B3624';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(32, 48);
+    ctx.lineTo(30, 56);
+    ctx.moveTo(40, 48);
+    ctx.lineTo(42, 56);
+    ctx.stroke();
+    // Tail feathers
+    ctx.fillStyle = '#6B4F35';
+    ctx.strokeStyle = '#3B2818';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(22, 38);
+    ctx.lineTo(10, 32);
+    ctx.lineTo(13, 41);
+    ctx.lineTo(25, 44);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
-  });
-
-  // Stage 1 of Paon-du-jour (S01): black white-speckled caterpillars on serrated nettle leaf
-  drawWorldToken('paon_chenilles', '#4A8C3F', (ctx) => {
-    // Serrated nettle leaf base
-    ctx.fillStyle = '#6AB04C';
-    ctx.strokeStyle = '#245226';
-    ctx.lineWidth = 1.6;
+    // Olive-brown plump body
+    const bodyG = ctx.createRadialGradient(32, 30, 3, 35, 37, 19);
+    bodyG.addColorStop(0, '#B08A64');
+    bodyG.addColorStop(0.65, '#856241');
+    bodyG.addColorStop(1, '#553B24');
+    ctx.fillStyle = bodyG;
+    ctx.strokeStyle = '#3B2817';
+    ctx.lineWidth = 1.9;
     ctx.beginPath();
-    ctx.ellipse(32, 34, 15, 9, -0.2, 0, Math.PI * 2);
+    ctx.ellipse(36, 37, 16, 14, -0.1, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    // Black spiny speckled caterpillar curving across leaf
-    for (const [cx, cy] of [[21, 35], [26, 31], [32, 29], [38, 30], [43, 33]]) {
-      ctx.strokeStyle = '#1C191A';
-      ctx.lineWidth = 1.3;
+    // Signature glowing orange-red breast
+    const breastG = ctx.createRadialGradient(41, 33, 2, 42, 36, 12);
+    breastG.addColorStop(0, '#FF9458');
+    breastG.addColorStop(0.55, '#EB5E2E');
+    breastG.addColorStop(1, '#B83D18');
+    ctx.fillStyle = breastG;
+    ctx.beginPath();
+    ctx.ellipse(42, 35, 9.5, 10.5, 0.15, 0, Math.PI * 2);
+    ctx.fill();
+    // Wing detail
+    ctx.fillStyle = '#735335';
+    ctx.beginPath();
+    ctx.ellipse(29, 38, 10, 6.5, 0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Bright dark eye + crisp beak
+    ctx.fillStyle = '#1D140E';
+    ctx.beginPath();
+    ctx.arc(43, 28, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(43.8, 27.2, 0.9, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#3A2A1D';
+    ctx.beginPath();
+    ctx.moveTo(50, 29);
+    ctx.lineTo(58, 31.5);
+    ctx.lineTo(50, 34);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Ortie commune — natural serrated sunlit nettle sprig
+  drawLivingSpecies('ortie', (ctx) => {
+    ctx.strokeStyle = '#2B5B24';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(36, 56);
+    ctx.quadraticCurveTo(35, 36, 36, 16);
+    ctx.stroke();
+    const drawNettleLeaf = (x: number, y: number, rot: number, s: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      ctx.scale(s, s);
+      const lg = ctx.createLinearGradient(-10, -14, 10, 14);
+      lg.addColorStop(0, '#AEE062');
+      lg.addColorStop(0.55, '#59973A');
+      lg.addColorStop(1, '#2B5E26');
+      ctx.fillStyle = lg;
+      ctx.strokeStyle = '#1E461D';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(cx, cy - 3);
-      ctx.lineTo(cx - 1.5, cy - 7);
-      ctx.moveTo(cx, cy - 3);
-      ctx.lineTo(cx + 1.5, cy - 7);
+      ctx.moveTo(0, -15);
+      ctx.lineTo(6, -8);
+      ctx.lineTo(10, -2);
+      ctx.lineTo(9, 7);
+      ctx.lineTo(0, 14);
+      ctx.lineTo(-9, 7);
+      ctx.lineTo(-10, -2);
+      ctx.lineTo(-6, -8);
+      ctx.closePath();
+      ctx.fill();
       ctx.stroke();
-      ctx.fillStyle = '#201D20';
+      ctx.strokeStyle = 'rgba(232, 250, 180, 0.72)';
+      ctx.lineWidth = 1.1;
       ctx.beginPath();
-      ctx.arc(cx, cy, 3.6, 0, Math.PI * 2);
+      ctx.moveTo(0, -12);
+      ctx.lineTo(0, 11);
+      ctx.stroke();
+      ctx.restore();
+    };
+    drawNettleLeaf(24, 42, -0.75, 0.95);
+    drawNettleLeaf(48, 40, 0.75, 0.95);
+    drawNettleLeaf(26, 28, -0.55, 0.8);
+    drawNettleLeaf(46, 26, 0.55, 0.8);
+    drawNettleLeaf(36, 17, 0.05, 0.7);
+  });
+
+  // Paon-du-jour Stage 1 — caterpillars resting on a sunlit nettle leaf
+  drawLivingSpecies('paon_chenilles', (ctx) => {
+    const lg = ctx.createLinearGradient(12, 30, 60, 52);
+    lg.addColorStop(0, '#9AD458');
+    lg.addColorStop(1, '#3B7830');
+    ctx.fillStyle = lg;
+    ctx.strokeStyle = '#1F4B20';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(36, 44, 22, 11, -0.18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Velvety black white-speckled caterpillars curving along the leaf
+    for (const [cx, cy] of [[22, 45], [28, 40], [35, 37], [42, 38], [48, 41]]) {
+      ctx.strokeStyle = '#1B181A';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 3);
+      ctx.lineTo(cx - 2, cy - 8);
+      ctx.moveTo(cx, cy - 3);
+      ctx.lineTo(cx + 2, cy - 8);
+      ctx.stroke();
+      ctx.fillStyle = '#211E22';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.fillStyle = '#FFFDF5';
       ctx.beginPath();
-      ctx.arc(cx - 0.8, cy - 0.8, 0.85, 0, Math.PI * 2);
+      ctx.arc(cx - 1.1, cy - 1.1, 1.05, 0, Math.PI * 2);
       ctx.fill();
     }
   });
 
-  // Stage 2 of Paon-du-jour (S02): adult butterfly with iconic peacock eyespots
-  drawWorldToken('paon_du_jour', '#5CAEB4', (ctx) => {
-    ctx.fillStyle = '#C9382B';
-    ctx.strokeStyle = '#2E1610';
-    ctx.lineWidth = 2;
+  // Paon-du-jour Stage 2 — vibrant adult butterfly with glowing peacock eyespots
+  drawLivingSpecies('paon_du_jour', (ctx) => {
+    const drawWing = (dir: number) => {
+      ctx.save();
+      ctx.translate(36, 36);
+      ctx.scale(dir, 1);
+      // Hindwing
+      const hw = ctx.createRadialGradient(12, 8, 2, 14, 10, 16);
+      hw.addColorStop(0, '#E34B32');
+      hw.addColorStop(0.75, '#A6231C');
+      hw.addColorStop(1, '#4C1A16');
+      ctx.fillStyle = hw;
+      ctx.strokeStyle = '#2B1410';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(12, 10, 12, 10, 0.35, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Forewing
+      const fw = ctx.createRadialGradient(14, -6, 2, 16, -6, 18);
+      fw.addColorStop(0, '#F55E3B');
+      fw.addColorStop(0.7, '#C22B22');
+      fw.addColorStop(1, '#5C1C16');
+      ctx.fillStyle = fw;
+      ctx.beginPath();
+      ctx.ellipse(15, -6, 15, 11.5, -0.32, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Iconic peacock eyespot
+      ctx.fillStyle = '#F7C948';
+      ctx.beginPath();
+      ctx.arc(17, -7, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#3362B8';
+      ctx.beginPath();
+      ctx.arc(17, -7, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFDF5';
+      ctx.beginPath();
+      ctx.arc(15.8, -8.2, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawWing(-1);
+    drawWing(1);
+    // Slender body & antennae
+    ctx.fillStyle = '#261812';
     ctx.beginPath();
-    ctx.ellipse(23, 28, 11, 9, -0.3, 0, Math.PI * 2);
-    ctx.ellipse(41, 28, 11, 9, 0.3, 0, Math.PI * 2);
+    ctx.ellipse(36, 37, 2.8, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#261812';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.moveTo(35, 26);
+    ctx.quadraticCurveTo(30, 18, 27, 16);
+    ctx.moveTo(37, 26);
+    ctx.quadraticCurveTo(42, 18, 45, 16);
+    ctx.stroke();
+  });
+
+  // Hérisson d'Europe — cozy spiny hedgehog snuffling on the meadow floor
+  drawLivingSpecies('herisson', (ctx) => {
+    // Little paws
+    ctx.fillStyle = '#7A593B';
+    ctx.beginPath();
+    ctx.ellipse(27, 52, 5, 3, 0, 0, Math.PI * 2);
+    ctx.ellipse(42, 52, 5, 3, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Spiny back
+    const sg = ctx.createRadialGradient(28, 32, 3, 32, 38, 20);
+    sg.addColorStop(0, '#9A7856');
+    sg.addColorStop(0.55, '#684A2F');
+    sg.addColorStop(1, '#3B2616');
+    ctx.fillStyle = sg;
+    ctx.strokeStyle = '#2D1C10';
+    ctx.lineWidth = 1.9;
+    ctx.beginPath();
+    ctx.ellipse(32, 39, 18, 13.5, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#F4BB42';
+    // Pale banded spine strokes
+    ctx.strokeStyle = '#DFC49E';
+    ctx.lineWidth = 1.5;
+    for (const [sx, sy] of [[21, 35], [27, 30], [34, 29], [23, 42], [31, 38], [38, 36]]) {
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(sx - 5, sy + 5);
+      ctx.stroke();
+    }
+    // Warm furry snout & face
+    ctx.fillStyle = '#E6C7A0';
+    ctx.strokeStyle = '#4F351F';
+    ctx.lineWidth = 1.7;
     ctx.beginPath();
-    ctx.arc(22, 26, 4, 0, Math.PI * 2);
-    ctx.arc(42, 26, 4, 0, Math.PI * 2);
+    ctx.moveTo(41, 31);
+    ctx.quadraticCurveTo(56, 35, 58, 42);
+    ctx.quadraticCurveTo(51, 49, 39, 48);
+    ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#3B66B8';
+    ctx.stroke();
+    // Eye & shiny black nose
+    ctx.fillStyle = '#1E140E';
     ctx.beginPath();
-    ctx.arc(22, 26, 2, 0, Math.PI * 2);
-    ctx.arc(42, 26, 2, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  drawWorldToken('herisson', '#7C5D3B', (ctx) => {
-    ctx.fillStyle = '#5E4228';
-    ctx.beginPath();
-    ctx.ellipse(30, 32, 13, 10, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#D9B894';
-    ctx.beginPath();
-    ctx.arc(41, 33, 6.5, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#241812';
-    ctx.beginPath();
-    ctx.arc(46, 33, 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  drawWorldToken('osmie', '#A56B35', (ctx) => {
-    ctx.fillStyle = '#C97834';
-    ctx.beginPath();
-    ctx.ellipse(32, 32, 10, 7, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,0.8)';
-    ctx.beginPath();
-    ctx.ellipse(28, 24, 6, 3.5, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(36, 24, 6, 3.5, 0.4, 0, Math.PI * 2);
-    ctx.fill();
-  });
-
-  drawWorldToken('mesange', '#5CAEB4', (ctx) => {
-    ctx.fillStyle = '#F4D142';
-    ctx.beginPath();
-    ctx.ellipse(32, 34, 11, 9, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#23272B';
-    ctx.beginPath();
-    ctx.arc(34, 24, 7, 0, Math.PI * 2);
+    ctx.arc(48, 38, 2.2, 0, Math.PI * 2);
+    ctx.arc(58, 42, 2.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#FFFFFF';
     ctx.beginPath();
-    ctx.ellipse(36, 26, 4, 2.5, 0, 0, Math.PI * 2);
+    ctx.arc(47.4, 37.3, 0.75, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  drawWorldToken('noisetier', '#246A43', (ctx) => {
-    ctx.fillStyle = '#C98A3E';
-    ctx.strokeStyle = '#5A3614';
-    ctx.lineWidth = 2;
+  // Osmie rousse — sunlit foxy-red solitary mason bee
+  drawLivingSpecies('osmie', (ctx) => {
+    // Translucent veined wings
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
+    ctx.strokeStyle = '#6A868B';
+    ctx.lineWidth = 1.3;
     ctx.beginPath();
-    ctx.arc(28, 34, 8, 0, Math.PI * 2);
-    ctx.arc(38, 30, 8, 0, Math.PI * 2);
+    ctx.ellipse(30, 26, 11, 5.2, -0.5, 0, Math.PI * 2);
+    ctx.ellipse(42, 26, 10, 4.8, 0.45, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-  });
-
-  drawWorldToken('bourdon', '#8A63C9', (ctx) => {
-    ctx.fillStyle = '#262018';
+    // Golden pollen belly
+    ctx.fillStyle = '#F5C438';
     ctx.beginPath();
-    ctx.ellipse(32, 32, 12, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(36, 44, 10, 4.2, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = '#F4BB42';
-    ctx.fillRect(26, 25, 6, 14);
+    // Fuzzy foxy-amber thorax & abdomen
+    const fg = ctx.createRadialGradient(33, 33, 2, 37, 37, 14);
+    fg.addColorStop(0, '#F5A658');
+    fg.addColorStop(0.55, '#C86D24');
+    fg.addColorStop(1, '#6E340E');
+    ctx.fillStyle = fg;
+    ctx.strokeStyle = '#4A240B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(38, 38, 12.5, 9, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Head & antennae
+    ctx.fillStyle = '#3B2314';
+    ctx.beginPath();
+    ctx.arc(24, 37, 6.2, 0, Math.PI * 2);
+    ctx.fill();
     ctx.fillStyle = '#FFF7E4';
     ctx.beginPath();
-    ctx.arc(41, 32, 4, 0, Math.PI * 2);
+    ctx.arc(22.5, 35.5, 1.3, 0, Math.PI * 2);
     ctx.fill();
   });
 
-  drawWorldToken('abeille_mellifere', '#E5A229', (ctx) => {
-    ctx.fillStyle = '#F4BB42';
-    ctx.strokeStyle = '#3B230A';
+  // Mésange charbonnière — vibrant yellow-breasted great tit with black cap & white cheek
+  drawLivingSpecies('mesange', (ctx) => {
+    ctx.strokeStyle = '#454C52';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.ellipse(32, 32, 11, 7.5, 0, 0, Math.PI * 2);
+    ctx.moveTo(33, 48);
+    ctx.lineTo(31, 56);
+    ctx.moveTo(40, 48);
+    ctx.lineTo(42, 56);
+    ctx.stroke();
+    // Blue-grey tail
+    ctx.fillStyle = '#536A7D';
+    ctx.strokeStyle = '#263440';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(22, 38);
+    ctx.lineTo(10, 35);
+    ctx.lineTo(12, 43);
+    ctx.lineTo(25, 44);
+    ctx.closePath();
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = '#3B230A';
-    ctx.fillRect(28, 25, 3, 14);
-    ctx.fillRect(34, 25, 3, 14);
-    ctx.fillStyle = 'rgba(255,255,255,0.85)';
+    // Lemon-yellow breast
+    const bg = ctx.createRadialGradient(39, 34, 2, 36, 39, 16);
+    bg.addColorStop(0, '#FFF28A');
+    bg.addColorStop(0.6, '#ECC636');
+    bg.addColorStop(1, '#B38914');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = '#3A2D14';
+    ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.ellipse(29, 23, 6, 3.5, -0.4, 0, Math.PI * 2);
-    ctx.ellipse(35, 23, 6, 3.5, 0.4, 0, Math.PI * 2);
+    ctx.ellipse(36, 39, 15, 12.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Olive mantle & blue-grey folded wing
+    ctx.fillStyle = '#6B9648';
+    ctx.beginPath();
+    ctx.ellipse(31, 35, 10, 7, -0.2, 0, Math.PI * 2);
+    ctx.fill();
+    // Signature black tie stripe
+    ctx.strokeStyle = '#1D2228';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.moveTo(43, 35);
+    ctx.quadraticCurveTo(40, 43, 37, 50);
+    ctx.stroke();
+    // Black cap + crisp white cheek + beak
+    ctx.fillStyle = '#1D2228';
+    ctx.beginPath();
+    ctx.arc(44, 27, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.ellipse(45.5, 29.5, 5, 3.4, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#2E3236';
+    ctx.beginPath();
+    ctx.moveTo(52, 27);
+    ctx.lineTo(59, 29);
+    ctx.lineTo(52, 31.5);
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Noisetier commun — sunlit twin hazelnuts nestled in fringed green husks
+  drawLivingSpecies('noisetier', (ctx) => {
+    // Rounded hazel leaves behind
+    for (const [lx, ly, rot] of [[24, 30, -0.45], [48, 28, 0.45]]) {
+      const lg = ctx.createLinearGradient(lx - 10, ly - 10, lx + 10, ly + 10);
+      lg.addColorStop(0, '#9AD258');
+      lg.addColorStop(1, '#316C2E');
+      ctx.fillStyle = lg;
+      ctx.strokeStyle = '#1E4A22';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(lx, ly, 13, 9.5, rot, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    const drawNut = (x: number, y: number, rot: number) => {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(rot);
+      // Leafy husk
+      ctx.fillStyle = '#7FB644';
+      ctx.strokeStyle = '#255226';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(-10, -7);
+      ctx.lineTo(-4, -13);
+      ctx.lineTo(0, -8);
+      ctx.lineTo(5, -13);
+      ctx.lineTo(10, -6);
+      ctx.lineTo(8, 5);
+      ctx.lineTo(-8, 5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Glossy nut
+      const ng = ctx.createRadialGradient(-3, 2, 1.5, 0, 6, 11);
+      ng.addColorStop(0, '#F0BD68');
+      ng.addColorStop(0.55, '#BE7A2B');
+      ng.addColorStop(1, '#6C3C10');
+      ctx.fillStyle = ng;
+      ctx.strokeStyle = '#4B2A0B';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.ellipse(0, 6, 8.8, 10, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255, 246, 210, 0.65)';
+      ctx.beginPath();
+      ctx.ellipse(-3, 3, 2.2, 4.2, -0.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    };
+    drawNut(29, 39, -0.18);
+    drawNut(45, 37, 0.22);
+  });
+
+  // Bourdon terrestre — plump velvety buff-tailed bumblebee
+  drawLivingSpecies('bourdon', (ctx) => {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+    ctx.strokeStyle = '#5C747C';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(29, 25, 11, 5.5, -0.45, 0, Math.PI * 2);
+    ctx.ellipse(42, 25, 10.5, 5, 0.4, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Velvety plump rounded body
+    ctx.fillStyle = '#231F1B';
+    ctx.strokeStyle = '#110E0B';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(37, 38, 16, 11.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Golden ochre bands + buff-white tail
+    ctx.fillStyle = '#F3BA36';
+    ctx.fillRect(27, 28, 7, 20);
+    ctx.fillRect(39, 28, 6, 20);
+    ctx.fillStyle = '#FBF2DA';
+    ctx.beginPath();
+    ctx.ellipse(49, 38, 4.8, 7.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Head
+    ctx.fillStyle = '#1D1916';
+    ctx.beginPath();
+    ctx.arc(21, 38, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFF7E4';
+    ctx.beginPath();
+    ctx.arc(19.5, 36.5, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  // Abeille mellifère — sunlit golden honeybee with delicate translucent wings
+  drawLivingSpecies('abeille_mellifere', (ctx) => {
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.84)';
+    ctx.strokeStyle = '#6A838A';
+    ctx.lineWidth = 1.3;
+    ctx.beginPath();
+    ctx.ellipse(31, 26, 11, 5, -0.42, 0, Math.PI * 2);
+    ctx.ellipse(42, 26, 10, 4.6, 0.42, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    const bg = ctx.createRadialGradient(34, 34, 2, 38, 38, 15);
+    bg.addColorStop(0, '#FFE478');
+    bg.addColorStop(0.55, '#F2B434');
+    bg.addColorStop(1, '#B37010');
+    ctx.fillStyle = bg;
+    ctx.strokeStyle = '#3B230A';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.ellipse(38, 38, 14, 9.5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Dark stripes
+    ctx.fillStyle = '#331E09';
+    ctx.fillRect(33, 29.5, 3.6, 17);
+    ctx.fillRect(40.5, 30, 3.6, 16);
+    // Head & glint
+    ctx.fillStyle = '#2E1B08';
+    ctx.beginPath();
+    ctx.arc(23, 38, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#FFF7E4';
+    ctx.beginPath();
+    ctx.arc(21.5, 36.5, 1.2, 0, Math.PI * 2);
     ctx.fill();
   });
 

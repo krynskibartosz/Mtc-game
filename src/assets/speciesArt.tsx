@@ -3,11 +3,10 @@ import { GENERATED_IMAGES } from '../data/assetManifest';
 
 /**
  * Cohesive naturalist botanical & wildlife plates for all 12 real BIODEX species.
- * - 11 of 12 species (12 plates including Paon-du-jour adult & caterpillar stages)
+ * - All 12 of 12 species (13 plates including Paon-du-jour adult & caterpillar stages)
  *   render full-bleed hand-painted gouache/watercolor plates.
- * - Ortie commune renders a richly detailed sunlit multi-layered botanical plate
- *   sharing the exact same upper-left morning sunlight, dew highlights, and sage foliage bokeh.
- * - Supports full color (discovered) and calm sepia field-notebook silhouette (undiscovered).
+ * - Supports full sunlit color (discovered) and a refined warm sepia botanical
+ *   ink-wash silhouette (undiscovered) inspired by vintage field notebooks.
  */
 
 function getPaintedPlateSrc(speciesId: string, observationId?: string): string | null {
@@ -26,6 +25,7 @@ function getPaintedPlateSrc(speciesId: string, observationId?: string): string |
   if (speciesId === 'bourdon') return GENERATED_IMAGES.speciesBourdon;
   if (speciesId === 'trefle_pres') return GENERATED_IMAGES.speciesTrefle;
   if (speciesId === 'noisetier') return GENERATED_IMAGES.speciesNoisetier;
+  if (speciesId === 'ortie') return GENERATED_IMAGES.speciesOrtie;
   return null;
 }
 
@@ -49,7 +49,9 @@ export function SpeciesIllustration({
   if (paintedSrc) {
     return (
       <div
-        className={`relative overflow-hidden select-none bg-[#E7DEC8] ${className}`}
+        className={`relative overflow-hidden select-none ${
+          discovered ? 'bg-[#E7DEC8]' : 'bg-[#EFE3C6]'
+        } ${className}`}
         data-species-stage={isCaterpillarStage ? 'paon_chenilles' : observationId ?? speciesId}
         data-art-kind="painted-plate"
       >
@@ -60,7 +62,9 @@ export function SpeciesIllustration({
           referrerPolicy="no-referrer"
           onError={() => setImgFailed(true)}
           className={`w-full h-full object-cover scale-[1.11] transition-all duration-300 ${
-            discovered ? '' : 'grayscale sepia brightness-[0.42] contrast-110 opacity-45'
+            discovered
+              ? ''
+              : 'grayscale sepia-[0.82] brightness-[0.58] contrast-[1.08] opacity-35'
           }`}
         />
         {/* Subtle warm field-journal edge vignette tying the plate seamlessly into cream parchment */}
@@ -69,10 +73,17 @@ export function SpeciesIllustration({
           className="pointer-events-none absolute inset-0 shadow-[inset_0_0_24px_rgba(74,46,20,0.22)]"
         />
         {!discovered && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 bg-[#EFE4CC]/45 mix-blend-multiply"
-          />
+          <>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#F5E9CE]/50 via-[#EFE1C0]/42 to-[#E5D3AD]/58 mix-blend-multiply"
+            />
+            {/* Delicate pressed-herbarium inner sketch hairline */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-2 rounded-lg border border-dashed border-[#A68452]/45"
+            />
+          </>
         )}
       </div>
     );

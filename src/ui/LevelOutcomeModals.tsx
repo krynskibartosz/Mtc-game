@@ -263,6 +263,9 @@ interface VictoryModalProps {
   starsEarned: number;
   coinsEarned: number;
   isFirstClear: boolean;
+  starsTotal?: number;
+  nextTaskTitle?: string | null;
+  nextTaskStarCost?: number | null;
   recommendation: PostVictoryRecommendation;
   onPrimaryAction: () => void;
   onSecondaryAction: () => void;
@@ -274,12 +277,24 @@ export function VictoryModal({
   starsEarned,
   coinsEarned,
   isFirstClear,
+  starsTotal,
+  nextTaskTitle = null,
+  nextTaskStarCost = null,
   recommendation,
   onPrimaryAction,
   onSecondaryAction,
 }: VictoryModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   useDialogFocusTrap(dialogRef);
+
+  const showStarStrip =
+    typeof starsTotal === 'number' &&
+    typeof nextTaskStarCost === 'number' &&
+    nextTaskStarCost > 0 &&
+    Boolean(nextTaskTitle);
+  const clampedStars = showStarStrip ? Math.min(starsTotal!, nextTaskStarCost!) : 0;
+  const starPct = showStarStrip ? Math.round((clampedStars / nextTaskStarCost!) * 100) : 0;
+  const isTaskReady = showStarStrip && starsTotal! >= nextTaskStarCost!;
 
   return (
     <div
@@ -361,6 +376,38 @@ export function VictoryModal({
           </div>
         </div>
 
+        {/* Live Garden Star-Progress Strip linking Match-3 reward directly to the next garden task */}
+        {showStarStrip && (
+          <div
+            data-testid="victory-star-progress"
+            className={`rounded-2xl px-3.5 py-2.5 border text-left space-y-1.5 ${
+              isTaskReady
+                ? 'bg-[#EEF7E6] border-[#79A942]'
+                : 'bg-[#FFF9E6] border-[#DFC496]'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+              <span className="truncate text-[#2D241B]">
+                {isTaskReady ? `Prêt · ${nextTaskTitle}` : nextTaskTitle}
+              </span>
+              <span className="inline-flex items-center gap-1 shrink-0 tabular-nums text-[#7A4B1E]">
+                <StarIcon className="w-3.5 h-3.5" />
+                {clampedStars}/{nextTaskStarCost}
+              </span>
+            </div>
+            <div className="h-2 rounded-full bg-[#E5D5AE] overflow-hidden">
+              <div
+                className={`h-full rounded-full transition-[width] duration-300 ${
+                  isTaskReady
+                    ? 'bg-gradient-to-r from-[#2E8547] to-[#68B844]'
+                    : 'bg-gradient-to-r from-[#E6A324] to-[#F7C948]'
+                }`}
+                style={{ width: `${starPct}%` }}
+              />
+            </div>
+          </div>
+        )}
+
         {recommendation.subtitleNote && (
           <p className="text-xs font-bold text-[#246A43] leading-snug">{recommendation.subtitleNote}</p>
         )}
@@ -437,18 +484,35 @@ export function OutOfMovesModal({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {remainingGoals.map((g) => (
-            <div
-              key={g.id}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#FFFDF5] border-2 border-[#DFC496]"
-            >
-              <PieceOrGoalIcon type={g.type} color={g.color} className="w-6 h-6" />
-              <span className="font-extrabold text-sm text-[#2D241B] tabular-nums">
-                {g.target - g.current} restant{g.target - g.current > 1 ? 's' : ''}
-              </span>
-            </div>
-          ))}
+        <div className="space-y-2">
+          {remainingGoals.map((g) => {
+            const pct = Math.min(100, Math.round((g.current / Math.max(1, g.target)) * 100));
+            const left = g.target - g.current;
+            return (
+              <div
+                key={g.id}
+                className="flex items-center gap-2.5 px-3 py-2 rounded-2xl bg-[#FFFDF5] border-2 border-[#DFC496]"
+              >
+                <PieceOrGoalIcon type={g.type} color={g.color} className="w-7 h-7 shrink-0" />
+                <div className="flex-1 min-w-0 text-left space-y-1">
+                  <div className="flex items-baseline justify-between gap-2 text-xs">
+                    <span className="font-extrabold text-[#2D241B] tabular-nums">
+                      {g.current}/{g.target}
+                    </span>
+                    <span className="font-bold text-[#9E2D1B] tabular-nums">
+                      −{left} restant{left > 1 ? 's' : ''}
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-[#EAD9B5] overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-[#3D9350] to-[#79B842]"
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
         {/* +5 moves continuation offer (explicitly shows cost vs available coins) */}

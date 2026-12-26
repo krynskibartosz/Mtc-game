@@ -57,6 +57,14 @@ export class GardenScene extends Phaser.Scene {
   private dragStartY = 0;
   private camStartX = 0;
   private camStartY = 0;
+  private lastPointerX = 0;
+  private lastPointerY = 0;
+  private panVelX = 0;
+  private panVelY = 0;
+  private lastEmptyTapTime = 0;
+  private pinchStartDist = 0;
+  private pinchStartZoom = 1;
+  private isPinching = false;
   private longPressTimer?: Phaser.Time.TimerEvent;
   private longPressTriggered = false;
   private hitInteractiveObject = false;
@@ -191,6 +199,9 @@ export class GardenScene extends Phaser.Scene {
       });
     });
 
+    // Enable second touch pointer for natural mobile two-finger pinch-to-zoom
+    this.input.addPointer(1);
+
     // Camera pan & zoom controls
     this.setupCameraControls();
     this.fitCameraToViewport();
@@ -205,19 +216,60 @@ export class GardenScene extends Phaser.Scene {
     // Subscribe to React bridge commands
     this.unsubscribe = this.bridge.subscribe((cmd) => {
       if (!this.scene.isActive('GardenScene')) return;
+      const reduced = this.bridge.getProgress().settings.reducedMotion;
       if (cmd.type === 'sync_progress') {
         this.syncFromProgress(cmd.progress);
       } else if (cmd.type === 'focus_slot') {
         const slot = GARDEN_SLOTS.find((s) => s.id === cmd.slotId);
         if (slot) {
+          this.panVelX = 0;
+          this.panVelY = 0;
           this.bridge.setLastGardenFocus({ x: slot.x, y: slot.y });
-          this.cameras.main.pan(
-            slot.x,
-            slot.y,
-            this.bridge.getProgress().settings.reducedMotion ? 10 : 480,
-            'Cubic.easeOut',
-          );
+          this.cameras.main.pan(slot.x, slot.y, reduced ? 10 : 480, 'Cubic.easeOut');
+          if (!reduced) this.spawnMeadowRipple(slot.x, slot.y, 0xf8cf55);
         }
+      } else if (cmd.type === 'focus_zone') {
+        const centers: Record<'jardin_retrouve' | 'coin_sauvage' | 'petit_rucher', { x: number; y: number }> = {
+          jardin_retrouve: { x: 675, y: 615 },
+          coin_sauvage: { x: 445, y: 305 },
+          petit_rucher: { x: 1170, y: 325 },
+        };
+        const target = centers[cmd.zoneId];
+        if (target) {
+          this.panVelX = 0;
+          this.panVelY = 0;
+          this.bridge.setLastGardenFocus(target);
+          const cam = this.cameras.main;
+          const minZoom = this.getMinCoverZoom();
+          const cozyZoneZoom = Phaser.Math.Clamp(Math.max(cam.zoom, minZoom * 1.22), minZoom, this.getMaxZoom());
+          cam.pan(target.x, target.y, reduced ? 10 : 520, 'Cubic.easeOut');
+          if (Math.abs(cozyZoneZoom - cam.zoom) > 0.02) {
+            cam.zoomTo(cozyZoneZoom, reduced ? 10 : 480, 'Cubic.easeOut');
+          }
+          if (!reduced) this.spawnMeadowRipple(target.x, target.y, 0xfff2be);
+        }
+      } else if (cmd.type === 'focus_species') {
+        const entry = Array.from(this.speciesEntries.values()).find((e) => e.speciesId === cmd.speciesId);
+        if (entry) {
+          this.panVelX = 0;
+          this.panVelY = 0;
+          this.bridge.setLastGardenFocus({ x: entry.baseX, y: entry.baseY });
+          const minZoom = this.getMinCoverZoom();
+          const targetZoom = Phaser.Math.Clamp(Math.max(minZoom * 1.18, 1.24), minZoom, this.getMaxZoom());
+          this.cameras.main.pan(entry.baseX, entry.baseY, reduced ? 10 : 520, 'Cubic.easeOut');
+          this.cameras.main.zoomTo(targetZoom, reduced ? 10 : 460, 'Cubic.easeOut');
+          if (!reduced) {
+            this.time.delayedCall(260, () => {
+              if (this.scene.isActive('GardenScene')) {
+                this.spawnMeadowRipple(entry.baseX, entry.baseY, 0xf8cf55);
+              }
+            });
+          }
+        }
+      } else if (cmd.type === 'garden_zoom') {
+        const cam = this.cameras.main;
+        const nextZoom = Phaser.Math.Clamp(cam.zoom + cmd.delta, this.getMinCoverZoom(), this.getMaxZoom());
+        cam.zoomTo(nextZoom, reduced ? 10 : 220, 'Cubic.easeOut');
       } else if (cmd.type === 'celebrate_task') {
         this.playTaskAnimation(cmd.taskId, cmd.slotId);
       }
@@ -468,16 +520,17 @@ export class GardenScene extends Phaser.Scene {
       const children: Phaser.GameObjects.GameObject[] = [];
 
       if (presence.isPendingObservation) {
-        glow = this.add.circle(0, 0, 29, 0x5caeb4, 0.34);
+        glow = this.add.circle(0, 0, 27, 0x5caeb4, 0.3);
+        glow.setStrokeStyle(2, 0xfff5d4, 0.72);
         children.push(glow);
       }
 
-      const baseScale = presence.isPendingObservation ? 0.84 : 0.74;
+      const baseScale = presence.isPendingObservation ? 0.94 : 0.86;
       const spImg = this.add.image(0, 0, textureKey).setScale(baseScale);
       children.push(spImg);
 
       if (presence.isPendingObservation) {
-        const pinBadge = this.add.image(20, -24, 'pin_species').setScale(0.42);
+        const pinBadge = this.add.image(21, -24, 'pin_species').setScale(0.42);
         children.push(pinBadge);
       }
 
@@ -633,12 +686,17 @@ export class GardenScene extends Phaser.Scene {
     }
   }
 
+  private getMinCoverZoom(): number {
+    return Math.max(this.scale.width / WORLD_W, this.scale.height / WORLD_H);
+  }
+
+  private getMaxZoom(): number {
+    return Math.max(this.getMinCoverZoom() * 1.9, 1.72);
+  }
+
   private fitCameraToViewport() {
     const cam = this.cameras.main;
-    const minZoomX = this.scale.width / WORLD_W;
-    const minZoomY = this.scale.height / WORLD_H;
-    // Ensure garden always fills the viewport with zero black bars
-    const coverZoom = Math.max(minZoomX, minZoomY);
+    const coverZoom = this.getMinCoverZoom();
     const defaultZoom = this.scale.width < 640 ? Math.max(coverZoom, 1.02) : Math.max(coverZoom, 1.0);
     cam.setZoom(defaultZoom);
   }
@@ -655,16 +713,48 @@ export class GardenScene extends Phaser.Scene {
     const cam = this.cameras.main;
 
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+      if (p1.isDown && p2.isDown) {
+        this.isPinching = true;
+        this.isDragging = true;
+        this.panVelX = 0;
+        this.panVelY = 0;
+        this.longPressTimer?.remove(false);
+        this.pinchStartDist = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y);
+        this.pinchStartZoom = cam.zoom;
+        return;
+      }
+
       this.isDragging = false;
+      this.isPinching = false;
       this.hitInteractiveObject = false;
+      this.panVelX = 0;
+      this.panVelY = 0;
       this.dragStartX = pointer.x;
       this.dragStartY = pointer.y;
+      this.lastPointerX = pointer.x;
+      this.lastPointerY = pointer.y;
       this.camStartX = cam.scrollX;
       this.camStartY = cam.scrollY;
     });
 
     this.input.on('pointermove', (pointer: Phaser.Input.Pointer) => {
-      if (!pointer.isDown) return;
+      const p1 = this.input.pointer1;
+      const p2 = this.input.pointer2;
+
+      // Two-finger pinch-to-zoom on touch screens
+      if (this.isPinching && p1.isDown && p2.isDown) {
+        const dist = Phaser.Math.Distance.Between(p1.x, p1.y, p2.x, p2.y);
+        if (this.pinchStartDist > 10) {
+          const factor = dist / this.pinchStartDist;
+          const nextZoom = Phaser.Math.Clamp(this.pinchStartZoom * factor, this.getMinCoverZoom(), this.getMaxZoom());
+          cam.setZoom(nextZoom);
+        }
+        return;
+      }
+
+      if (!pointer.isDown || this.isPinching) return;
       const dx = pointer.x - this.dragStartX;
       const dy = pointer.y - this.dragStartY;
       if (Math.hypot(dx, dy) > 8) {
@@ -672,24 +762,56 @@ export class GardenScene extends Phaser.Scene {
         this.longPressTimer?.remove(false);
       }
       if (this.isDragging) {
+        const stepDx = pointer.x - this.lastPointerX;
+        const stepDy = pointer.y - this.lastPointerY;
         cam.scrollX = this.camStartX - dx / cam.zoom;
         cam.scrollY = this.camStartY - dy / cam.zoom;
+        // Track inertial momentum velocity in world-space px/frame
+        this.panVelX = (-stepDx / cam.zoom) * 0.82;
+        this.panVelY = (-stepDy / cam.zoom) * 0.82;
       }
+      this.lastPointerX = pointer.x;
+      this.lastPointerY = pointer.y;
     });
 
     this.input.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+      if (this.isPinching) {
+        if (!this.input.pointer1.isDown || !this.input.pointer2.isDown) {
+          this.isPinching = false;
+          this.saveCurrentCameraFocus();
+        }
+        return;
+      }
+
       if (this.isDragging) {
         this.saveCurrentCameraFocus();
       } else if (
         !this.hitInteractiveObject &&
         pointer.event &&
-        pointer.event.target === this.game.canvas &&
-        !this.bridge.getProgress().settings.reducedMotion
+        pointer.event.target === this.game.canvas
       ) {
-        // Gentle tactile petal ripple when tapping open meadow or footpath
+        const now = Date.now();
         const worldPt = cam.getWorldPoint(pointer.x, pointer.y);
-        sound.gardenTap();
-        this.spawnMeadowRipple(worldPt.x, worldPt.y, 0xfff2be);
+        const reduced = this.bridge.getProgress().settings.reducedMotion;
+
+        // Double-tap empty meadow to smoothly toggle cozy close-up zoom
+        if (now - this.lastEmptyTapTime < 310) {
+          this.lastEmptyTapTime = 0;
+          const minZoom = this.getMinCoverZoom();
+          const closeZoom = Phaser.Math.Clamp(Math.max(minZoom * 1.32, 1.32), minZoom, this.getMaxZoom());
+          const targetZoom = cam.zoom > minZoom + 0.16 ? minZoom : closeZoom;
+          cam.pan(worldPt.x, worldPt.y, reduced ? 10 : 320, 'Cubic.easeOut');
+          cam.zoomTo(targetZoom, reduced ? 10 : 320, 'Cubic.easeOut');
+          this.bridge.setLastGardenFocus({ x: Math.round(worldPt.x), y: Math.round(worldPt.y) });
+          sound.gardenTap();
+          if (!reduced) this.spawnMeadowRipple(worldPt.x, worldPt.y, 0xf8cf55);
+        } else {
+          this.lastEmptyTapTime = now;
+          if (!reduced) {
+            sound.gardenTap();
+            this.spawnMeadowRipple(worldPt.x, worldPt.y, 0xfff2be);
+          }
+        }
       }
       this.time.delayedCall(20, () => {
         this.isDragging = false;
@@ -697,9 +819,7 @@ export class GardenScene extends Phaser.Scene {
     });
 
     this.input.on('wheel', (_pointer: Phaser.Input.Pointer, _objs: unknown, _dx: number, dy: number) => {
-      const minZoom = Math.max(this.scale.width / WORLD_W, this.scale.height / WORLD_H);
-      const maxZoom = Math.max(minZoom * 1.85, 1.65);
-      const nextZoom = Phaser.Math.Clamp(cam.zoom - dy * 0.0008, minZoom, maxZoom);
+      const nextZoom = Phaser.Math.Clamp(cam.zoom - dy * 0.0008, this.getMinCoverZoom(), this.getMaxZoom());
       cam.setZoom(nextZoom);
       this.saveCurrentCameraFocus();
     });
@@ -707,6 +827,23 @@ export class GardenScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     const settings = this.bridge.getProgress().settings;
+
+    // Smooth inertial momentum glide after swipe pan release
+    if (!this.isDragging && !this.isPinching && !settings.reducedMotion) {
+      if (Math.abs(this.panVelX) > 0.25 || Math.abs(this.panVelY) > 0.25) {
+        const cam = this.cameras.main;
+        cam.scrollX += this.panVelX;
+        cam.scrollY += this.panVelY;
+        const damp = Math.pow(0.88, Math.min(delta, 50) / 16.67);
+        this.panVelX *= damp;
+        this.panVelY *= damp;
+      } else if (this.panVelX !== 0 || this.panVelY !== 0) {
+        this.panVelX = 0;
+        this.panVelY = 0;
+        this.saveCurrentCameraFocus();
+      }
+    }
+
     if (settings.reducedMotion) return;
     const dt = Math.min(delta, 50) / 1000;
     this.elapsed += dt;

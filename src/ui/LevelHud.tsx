@@ -563,16 +563,16 @@ export function LevelHud({
             <Pause className="w-5 h-5 text-[#4A2E14]" />
           </button>
 
-          {/* Center Level + Primary Winning Objectives Bar */}
-          <div className="pointer-events-auto game-pill-bar rounded-2xl px-2 min-[360px]:px-2.5 sm:px-3.5 py-1.5 flex items-center justify-between gap-1.5 min-[360px]:gap-2 flex-1 min-w-0">
+          {/* Center Level + Primary Winning Objectives Tray (Direction C editorial clarity) */}
+          <div className="pointer-events-auto game-hud-tray rounded-2xl px-2.5 min-[360px]:px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 flex-1 min-w-0">
             <div className="leading-tight min-w-0 shrink">
-              <div className="font-display font-extrabold text-[11px] min-[360px]:text-xs sm:text-sm text-[#2D241B] whitespace-nowrap">
+              <div className="font-display font-extrabold text-[11px] min-[360px]:text-xs sm:text-sm text-[#2B2016] whitespace-nowrap">
                 <span className="min-[360px]:hidden">Niv. {level.id}</span>
                 <span className="hidden min-[360px]:inline">Niveau {level.id}</span>
               </div>
               <div
                 data-testid={targetTaskTitle ? 'hud-level-subtitle-task' : undefined}
-                className="hidden min-[360px]:block text-[10px] sm:text-[11px] font-semibold truncate max-w-[115px] sm:max-w-[190px] text-[#6B421F]"
+                className="hidden min-[360px]:block text-[10px] sm:text-[11px] font-semibold truncate max-w-[115px] sm:max-w-[190px] text-[#654729]"
               >
                 {targetTaskTitle ? (
                   <span className="text-[#246A43] font-bold">Pour : {targetTaskTitle}</span>
@@ -582,32 +582,33 @@ export function LevelHud({
               </div>
             </div>
 
-            <div className="flex items-center gap-1 min-[360px]:gap-1.5 sm:gap-2 shrink-0" data-testid="goals-bar">
-              {goals.map((g) => {
+            <div className="flex items-center shrink-0 divide-x divide-[#DEC59A]" data-testid="goals-bar">
+              {goals.map((g, idx) => {
                 const done = g.current >= g.target;
                 return (
                   <div
                     key={g.id}
                     aria-label={`${g.label} : ${done ? 'terminé' : `${Math.max(0, g.target - g.current)} restants`}`}
-                    className={`flex items-center gap-0.5 min-[360px]:gap-1 rounded-xl px-1.5 sm:px-2 py-0.5 border transition-colors ${
-                      done ? 'bg-[#E2F3D2] border-[#6EA33E]' : 'bg-[#FFFDF5] border-[#D8BE8C]'
+                    className={`flex items-center gap-1 ${idx === 0 ? 'pr-1.5 sm:pr-2.5' : 'pl-1.5 sm:pl-2.5 pr-1 sm:pr-2'} last:pr-0 transition-colors ${
+                      done ? 'text-[#246A43]' : 'text-[#2B2016]'
                     }`}
                   >
                     <PieceOrGoalIcon
                       type={g.type}
                       color={g.color}
-                      className="w-4 h-4 min-[360px]:w-5 min-[360px]:h-5 sm:w-6 sm:h-6 shrink-0"
+                      className="w-5 h-5 sm:w-6 sm:h-6 shrink-0 drop-shadow-[0_1px_1px_rgba(40,26,10,0.18)]"
                     />
                     {done ? (
-                      <Check
+                      <span
                         key={`${g.id}-done`}
-                        className="w-3.5 h-3.5 min-[360px]:w-4 min-[360px]:h-4 text-[#246A43] animate-hud-bump"
-                        aria-hidden="true"
-                      />
+                        className="w-5 h-5 rounded-full bg-[#DCEFD0] border border-[#6DA43E] flex items-center justify-center animate-hud-bump"
+                      >
+                        <Check className="w-3.5 h-3.5 text-[#1F5E39]" aria-hidden="true" />
+                      </span>
                     ) : (
                       <span
                         key={`${g.id}-${g.current}`}
-                        className="font-display font-extrabold text-[11px] min-[360px]:text-xs sm:text-sm text-[#2D241B] tabular-nums animate-hud-bump"
+                        className="font-display font-extrabold text-xs sm:text-[15px] text-[#2B2016] tabular-nums animate-hud-bump"
                       >
                         {getCompactGoalLabel(g)}
                       </span>
@@ -623,7 +624,7 @@ export function LevelHud({
             data-testid="moves-counter"
             aria-label={`${movesLeft} coups restants`}
             className={`w-[54px] h-[54px] sm:w-[60px] sm:h-[60px] rounded-full flex flex-col items-center justify-center shrink-0 ${
-              lowMoves ? 'game-moves-medallion-urgent text-white' : 'game-moves-medallion text-[#3A2207]'
+              lowMoves ? 'game-moves-medallion-urgent text-white' : 'game-moves-medallion text-[#361F06]'
             }`}
           >
             <span
@@ -638,22 +639,22 @@ export function LevelHud({
           </div>
         </div>
 
-        {/* Secondary Floraison Bonus Gauge (subordinate to winning objectives) */}
+        {/* Subordinate Floraison Bonus Gauge (sleek editorial progress bar) */}
         <div
           data-testid="floraison-gauge"
-          className="bg-[#F6EED9]/92 border border-[#B08A52] rounded-full px-2.5 py-0.5 flex items-center gap-2 shadow-xs w-full max-w-[274px]"
+          className="bg-[#F9F1DF]/94 border border-[#BD9860] rounded-full px-3 py-0.5 flex items-center gap-2 shadow-xs w-full max-w-[274px]"
         >
           <RainbowFlowerIcon className="w-4 h-4 shrink-0" />
-          <span className="text-[10px] sm:text-[11px] font-bold text-[#5A4225] shrink-0">
-            Floraison <span className="text-[#7E6340] font-semibold">· bonus</span>
+          <span className="text-[10px] sm:text-[11px] font-bold text-[#5A4024] shrink-0">
+            Floraison
           </span>
-          <div className="flex-1 h-2 bg-[#E3D1AB] rounded-full overflow-hidden border border-[#C0A271]">
+          <div className="flex-1 h-2 bg-[#E6D5B2] rounded-full overflow-hidden border border-[#C6A774]">
             <div
-              className="h-full bg-gradient-to-r from-[#56A039] via-[#87BA48] to-[#F4BB42] transition-all duration-200"
+              className="h-full bg-gradient-to-r from-[#4E9635] via-[#87BA48] to-[#F4BB42] transition-all duration-200"
               style={{ width: `${rainbowPct}%` }}
             />
           </div>
-          <span className="text-[10px] font-extrabold text-[#6B421F] tabular-nums shrink-0">
+          <span className="text-[10px] font-extrabold text-[#654729] tabular-nums shrink-0">
             {rainbowCharge >= rainbowCapacity ? (
               <Sparkles className="w-3.5 h-3.5 text-[#D97706]" />
             ) : (

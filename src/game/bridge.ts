@@ -164,6 +164,18 @@ export class GameBridge {
     this.emit({ type: 'focus_slot', slotId });
   }
 
+  focusZone(zoneId: 'jardin_retrouve' | 'coin_sauvage' | 'petit_rucher') {
+    this.emit({ type: 'focus_zone', zoneId });
+  }
+
+  focusSpecies(speciesId: string) {
+    this.emit({ type: 'focus_species', speciesId });
+  }
+
+  adjustGardenZoom(delta: number) {
+    this.emit({ type: 'garden_zoom', delta });
+  }
+
   playTaskCelebration(taskId: string, slotId: string) {
     this.emit({ type: 'celebrate_task', taskId, slotId });
   }
@@ -219,6 +231,9 @@ export type BridgeCommand =
   | { type: 'switch_mode'; mode: ActiveSceneMode }
   | { type: 'set_tool'; tool: ToolKind | null }
   | { type: 'focus_slot'; slotId: string }
+  | { type: 'focus_zone'; zoneId: 'jardin_retrouve' | 'coin_sauvage' | 'petit_rucher' }
+  | { type: 'focus_species'; speciesId: string }
+  | { type: 'garden_zoom'; delta: number }
   | { type: 'celebrate_task'; taskId: string; slotId: string }
   | { type: 'load_board'; board: BoardState }
   | { type: 'trigger_breeze' }

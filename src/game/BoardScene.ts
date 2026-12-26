@@ -516,49 +516,84 @@ export class BoardScene extends Phaser.Scene {
     }
 
     this.frameLayer.clear();
-    // Grounded soft shadow
-    this.frameLayer.fillStyle(0x0f2314, 0.48);
+    // Grounded ambient drop shadow beneath the wooden tray
+    this.frameLayer.fillStyle(0x0c1e11, 0.52);
     this.frameLayer.fillRoundedRect(
-      this.originX - pad - 1,
-      this.originY - pad + 6,
-      boardW + pad * 2 + 2,
-      boardH + pad * 2 + 2,
-      17,
+      this.originX - pad - 2,
+      this.originY - pad + 7,
+      boardW + pad * 2 + 4,
+      boardH + pad * 2 + 3,
+      19,
     );
 
-    // Thin warm oak wooden frame (~8px per side matching reference mockup)
-    this.frameLayer.fillGradientStyle(0xdca058, 0xc8863d, 0xa8682b, 0x8f5621, 1);
+    // Sculpted beveled honey-oak wooden tray (Direction A joinery warmth)
+    this.frameLayer.fillGradientStyle(0xe2a85e, 0xc9873e, 0xa26227, 0x824c1b, 1);
     this.frameLayer.fillRoundedRect(
       this.originX - pad,
       this.originY - pad,
       boardW + pad * 2,
       boardH + pad * 2,
-      15,
+      16,
     );
-    this.frameLayer.lineStyle(2, 0x6b3f19, 0.95);
+    this.frameLayer.lineStyle(2.2, 0x5c3413, 0.96);
     this.frameLayer.strokeRoundedRect(
       this.originX - pad,
       this.originY - pad,
       boardW + pad * 2,
       boardH + pad * 2,
-      15,
+      16,
     );
 
-    // Warm sunlit top highlight along wood frame
-    this.frameLayer.lineStyle(1.5, 0xf7dca2, 0.55);
+    // Sunlit inner rim bevel along the oak frame
+    this.frameLayer.lineStyle(1.6, 0xfae1ab, 0.65);
     this.frameLayer.strokeRoundedRect(
-      this.originX - pad + 2,
-      this.originY - pad + 2,
-      boardW + pad * 2 - 4,
-      boardH + pad * 2 - 4,
-      13,
+      this.originX - pad + 2.5,
+      this.originY - pad + 2.5,
+      boardW + pad * 2 - 5,
+      boardH + pad * 2 - 5,
+      13.5,
     );
 
-    // Inner bevel & recessed base
-    this.frameLayer.fillStyle(0x633b18, 1);
-    this.frameLayer.fillRoundedRect(this.originX - 2, this.originY - 2, boardW + 4, boardH + 4, 10);
+    // 4 antique brass corner joinery rivets
+    const fx0 = this.originX - pad + 6;
+    const fy0 = this.originY - pad + 6;
+    const fx1 = this.originX + boardW + pad - 6;
+    const fy1 = this.originY + boardH + pad - 6;
+    for (const [rx, ry] of [[fx0, fy0], [fx1, fy0], [fx0, fy1], [fx1, fy1]]) {
+      this.frameLayer.fillStyle(0x613913, 0.85);
+      this.frameLayer.fillCircle(rx, ry + 0.8, 3.3);
+      this.frameLayer.fillStyle(0xefc059, 1);
+      this.frameLayer.fillCircle(rx, ry, 2.7);
+      this.frameLayer.fillStyle(0xfff5cb, 0.85);
+      this.frameLayer.fillCircle(rx - 0.8, ry - 0.8, 1);
+    }
 
-    // Subtle checkerboard tiles (#F3F0DC / #E5E8CF) with zero heavy cell borders
+    // Subtle botanical moss & wildflower corner sprigs (Direction B BIODEX signature)
+    if (!this.lowGraphics) {
+      // Top-left moss & tiny daisy sprig
+      this.frameLayer.fillStyle(0x529038, 0.92);
+      this.frameLayer.fillEllipse(this.originX - pad + 14, this.originY - pad + 1, 14, 5);
+      this.frameLayer.fillStyle(0x7ebb48, 0.95);
+      this.frameLayer.fillEllipse(this.originX - pad + 22, this.originY - pad + 2, 9, 4);
+      this.frameLayer.fillStyle(0xfffcf0, 0.96);
+      this.frameLayer.fillCircle(this.originX - pad + 10, this.originY - pad - 1, 3.2);
+      this.frameLayer.fillStyle(0xf4bb42, 1);
+      this.frameLayer.fillCircle(this.originX - pad + 10, this.originY - pad - 1, 1.5);
+
+      // Bottom-right moss & lavender bud sprig
+      this.frameLayer.fillStyle(0x4b8734, 0.92);
+      this.frameLayer.fillEllipse(this.originX + boardW + pad - 15, this.originY + boardH + pad - 1, 15, 5);
+      this.frameLayer.fillStyle(0x78b544, 0.95);
+      this.frameLayer.fillEllipse(this.originX + boardW + pad - 24, this.originY + boardH + pad - 2, 9, 3.8);
+      this.frameLayer.fillStyle(0xb97cf0, 0.95);
+      this.frameLayer.fillCircle(this.originX + boardW + pad - 11, this.originY + boardH + pad + 1, 3);
+    }
+
+    // Inner recessed wood shadow lip
+    this.frameLayer.fillStyle(0x5a3414, 1);
+    this.frameLayer.fillRoundedRect(this.originX - 2.5, this.originY - 2.5, boardW + 5, boardH + 5, 10);
+
+    // Warm sand-linen alternating tiles (#F7F0DE / #EBE2C8) with delicate recessed seat seams
     this.tileLayer.clear();
     for (let r = 0; r < this.boardState.rows; r++) {
       for (let c = 0; c < this.boardState.cols; c++) {
@@ -568,20 +603,24 @@ export class BoardScene extends Phaser.Scene {
 
         if (!cell.active) {
           // Clearly distinct recessed inactive cutout
-          this.tileLayer.fillStyle(0x284d2d, 0.85);
+          this.tileLayer.fillStyle(0x234628, 0.9);
           this.tileLayer.fillRect(x, y, this.tileSize, this.tileSize);
           continue;
         }
 
         const isLight = (r + c) % 2 === 0;
-        this.tileLayer.fillStyle(isLight ? 0xf3f0dc : 0xe5e8cf, 1);
+        this.tileLayer.fillStyle(isLight ? 0xf7f0de : 0xebe2c8, 1);
         this.tileLayer.fillRect(x, y, this.tileSize, this.tileSize);
+
+        // Subtle sunlit inner cell inset (Direction B woven linen tactility)
+        this.tileLayer.lineStyle(1, isLight ? 0xffffff : 0xf5ecd6, 0.36);
+        this.tileLayer.strokeRect(x + 1, y + 1, this.tileSize - 2, this.tileSize - 2);
 
         // Capsule exit chevron cleanly below bottom frame
         if (cell.isExit) {
           const cx = x + this.tileSize / 2;
           const cy = this.originY + boardH + pad + 11;
-          this.tileLayer.fillStyle(0x523112, 0.72);
+          this.tileLayer.fillStyle(0x523112, 0.78);
           this.tileLayer.fillCircle(cx, cy, 10);
           this.tileLayer.fillStyle(0xf8cf55, 1);
           this.tileLayer.fillTriangle(cx - 6, cy - 3, cx + 6, cy - 3, cx, cy + 5);
@@ -1350,12 +1389,29 @@ export class BoardScene extends Phaser.Scene {
     const token = ++this.sequenceToken;
     const posA = this.cellToPixel(from.row, from.col);
     const posB = this.cellToPixel(to.row, to.col);
-    const dur = this.reducedMotion ? 55 : 88;
+    const dur = this.reducedMotion ? 50 : 82;
 
-    const midAX = Phaser.Math.Linear(posA.x, posB.x, 0.36);
-    const midAY = Phaser.Math.Linear(posA.y, posB.y, 0.36);
-    const midBX = Phaser.Math.Linear(posB.x, posA.x, 0.36);
-    const midBY = Phaser.Math.Linear(posB.y, posA.y, 0.36);
+    const midAX = Phaser.Math.Linear(posA.x, posB.x, 0.38);
+    const midAY = Phaser.Math.Linear(posA.y, posB.y, 0.38);
+    const midBX = Phaser.Math.Linear(posB.x, posA.x, 0.38);
+    const midBY = Phaser.Math.Linear(posB.y, posA.y, 0.38);
+
+    // Subtle warm coral feedback ring on invalid swap (instant non-blocking visual cue)
+    if (!this.reducedMotion) {
+      for (const pt of [posA, posB]) {
+        const ring = this.add.circle(pt.x, pt.y, this.tileSize * 0.36, 0xed765c, 0.14);
+        ring.setStrokeStyle(2.5, 0xe0553b, 0.72);
+        this.fxLayer.add(ring);
+        this.tweens.add({
+          targets: ring,
+          scale: 1.18,
+          alpha: 0,
+          duration: dur * 2.1,
+          ease: 'Cubic.easeOut',
+          onComplete: () => ring.destroy(),
+        });
+      }
+    }
 
     this.tweens.add({
       targets: spA,
