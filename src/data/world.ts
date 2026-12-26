@@ -440,10 +440,14 @@ export const TASKS: TaskDefinition[] = [
     unlocksSpeciesIds: [],
     opensApiaryAction: 'harvest',
     dialogueAfter: [
-      { speaker: 'noe', text: 'Bravo ! Un premier pot de miel du jardin, et une belle réserve laissée à la colonie.' },
-      { speaker: 'lina', text: 'Le premier chapitre du jardin est accompli ! Tu peux admirer ton Biodex, personnaliser tes aménagements ou explorer la carte des futurs territoires.' },
+      { speaker: 'noe', text: 'La table de récolte est prête ! Ouvre le petit rucher pour choisir un cadre operculé et conserver ton premier pot de miel.' },
     ],
   },
+];
+
+export const CHAPTER_COMPLETE_DIALOGUE = [
+  { speaker: 'noe' as const, text: 'Bravo ! Un premier pot de miel du jardin, et une belle réserve laissée à la colonie.' },
+  { speaker: 'lina' as const, text: 'Le premier chapitre du jardin est accompli ! Tu peux admirer ton Biodex, personnaliser tes aménagements ou explorer la carte des futurs territoires.' },
 ];
 
 export interface FutureTerritory {

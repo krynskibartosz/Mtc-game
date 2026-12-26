@@ -4,7 +4,7 @@ export type ActiveSceneMode = 'garden' | 'board';
 
 export interface GameBridgeCallbacks {
   onSelectTaskPin: (taskId: string) => void;
-  onSelectSpeciesObservation: (speciesId: string, observationId: string) => void;
+  onSelectSpeciesObservation: (speciesId: string, observationId: string, isPendingObservation: boolean) => void;
   onRequestCustomizeSlot: (slotId: string) => void;
   onOpenApiary: () => void;
   onShowToast: (message: string) => void;
@@ -19,15 +19,21 @@ export interface GameBridgeCallbacks {
  */
 export class GameBridge {
   private progress: GameProgress;
-  private mode: ActiveSceneMode = 'garden';
+  private mode: ActiveSceneMode;
   private activeTool: ToolKind | null = null;
   private renderSleeping = false;
+  private lastGardenFocus: { x: number; y: number } | null = null;
   private callbacks: GameBridgeCallbacks;
   private sceneCommandListeners = new Set<(cmd: BridgeCommand) => void>();
 
-  constructor(initialProgress: GameProgress, callbacks: GameBridgeCallbacks) {
+  constructor(
+    initialProgress: GameProgress,
+    callbacks: GameBridgeCallbacks,
+    initialMode: ActiveSceneMode = 'garden',
+  ) {
     this.progress = initialProgress;
     this.callbacks = callbacks;
+    this.mode = initialMode;
   }
 
   setCallbacks(callbacks: GameBridgeCallbacks) {
@@ -44,6 +50,14 @@ export class GameBridge {
 
   getMode(): ActiveSceneMode {
     return this.mode;
+  }
+
+  getLastGardenFocus(): { x: number; y: number } | null {
+    return this.lastGardenFocus;
+  }
+
+  setLastGardenFocus(focus: { x: number; y: number } | null) {
+    this.lastGardenFocus = focus;
   }
 
   getActiveTool(): ToolKind | null {

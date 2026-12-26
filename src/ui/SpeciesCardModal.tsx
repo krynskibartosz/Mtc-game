@@ -57,7 +57,7 @@ export function SpeciesCardModal({
 
         <div className="p-5 space-y-4 text-center">
           <div className="rounded-2xl overflow-hidden border-2 border-[#C8A874] h-44">
-            <SpeciesIllustration speciesId={sp.id} discovered={revealed} />
+            <SpeciesIllustration speciesId={sp.id} observationId={obs.id} discovered={revealed} />
           </div>
 
           {!revealed ? (

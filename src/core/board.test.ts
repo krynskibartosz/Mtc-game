@@ -6,13 +6,17 @@ import {
   applyShovelTool,
   bonusForGroupSize,
   createBoardFromLevel,
+  findAvailableMoves,
   findMatchGroups,
   grantExtraMoves,
   isValidShovelTarget,
   performSwap,
   RAINBOW_CAPACITY,
+  shuffleBoard,
 } from './board';
 import { LevelDefinition } from './types';
+import { getLevelById, LEVELS } from '../data/levels';
+import { validateLevelDefinition } from './validation';
 
 function makeBaseLevel(overrides: Partial<LevelDefinition> = {}): LevelDefinition {
   return {
@@ -51,7 +55,7 @@ test('adjacent swap without match is rejected without losing a move', () => {
     'LBDFLBDF',
     'DFLBDFLB',
     'LBDFLBDF',
-    'DFLBDFLB',
+    'DFLBDDLD',
   ];
   const board = createBoardFromLevel(makeBaseLevel({ initialLayout: layout }));
   assert.equal(findMatchGroups(board).length, 0);
@@ -68,7 +72,7 @@ test('intersecting T/L groups deduplicate shared cell and create Bourrasque (5 p
     'DBLBDFBF',
     'FDLFBDFD',
     'LLBLDFBL',
-    'BFDFBFLD',
+    'BFDFBDLD',
     'DFBLDFBF',
     'FDBFLDBD',
     'BDFDFBFL',
@@ -154,7 +158,7 @@ test('goal achieved on the very last move results in victory, not defeat', () =>
     'DBFBDFBF',
     'FDLFBDFD',
     'LLBLDFBL',
-    'BFDFBFLD',
+    'BFDFBDLD',
     'DFBLDFBF',
     'FDBFLDBD',
     'BDFDFBFL',
@@ -224,3 +228,170 @@ test('breeze shuffle preserves crates, ropes, capsules, goals, and moves', () =>
   assert.equal(res.state.cells[1][4].piece?.kind, 'capsule');
   assert.equal(findMatchGroups(res.state).length, 0);
 });
+
+test('all 20 levels pass finite-goal and initial-board stability validation (Level 19 crate target = 8)', () => {
+  const lv19 = getLevelById(19);
+  const crateGoal = lv19.goals.find((g) => g.type === 'crate');
+  assert.ok(crateGoal);
+  assert.equal(crateGoal!.target, 8);
+
+  for (const lv of LEVELS) {
+    const issues = validateLevelDefinition(lv);
+    assert.deepEqual(issues, [], `Level ${lv.id} should have no validation issues`);
+    const b = createBoardFromLevel(lv);
+    assert.equal(findMatchGroups(b).length, 0, `Level ${lv.id} must start with 0 pre-existing matches`);
+    assert.ok(findAvailableMoves(b).length > 0, `Level ${lv.id} must start with >= 1 legal move`);
+  }
+});
+
+test('validateLevelDefinition rejects impossible finite objectives and unstable initialLayout', () => {
+  const impossibleCrateLevel = makeBaseLevel({
+    id: 119,
+    goals: [{ id: 'g_crate', type: 'crate', target: 10, label: 'Cagettes' }],
+    blockers: [
+      { row: 1, col: 1, kind: 'crate1' },
+      { row: 1, col: 2, kind: 'crate2' },
+      { row: 2, col: 1, kind: 'crate2' },
+      { row: 2, col: 2, kind: 'crate1' },
+      { row: 3, col: 1, kind: 'crate1' },
+      { row: 3, col: 2, kind: 'crate2' },
+      { row: 4, col: 1, kind: 'crate1' },
+      { row: 4, col: 2, kind: 'crate2' },
+    ],
+  });
+  const crateIssues = validateLevelDefinition(impossibleCrateLevel);
+  assert.ok(
+    crateIssues.some((i) => i.message.includes('10 cagettes') && i.message.includes('8 disponibles')),
+    'Must flag crate target exceeding actual crate count (2-layer crates count as 1)',
+  );
+
+  const unstableLayout = makeBaseLevel({
+    id: 120,
+    initialLayout: [
+      'LLLBDFBD',
+      'BDFBDFBF',
+      'DFBDFBDF',
+      'FBDFBDFB',
+      'LBDFBDFL',
+      'BDFBDFBD',
+      'DFBDFBDF',
+      'FBDFBDFB',
+    ],
+  });
+  const layoutIssues = validateLevelDefinition(unstableLayout);
+  assert.ok(
+    layoutIssues.some((i) => i.message.includes('alignement(s) préexistant(s)')),
+    'Must flag pre-existing matches in initialLayout',
+  );
+});
+
+test('Level 1 swap (0,0)<->(0,1) is rejected; ordinary swap must involve a moved cell even if another match existed', () => {
+  const lv1Board = createBoardFromLevel(getLevelById(1));
+  assert.equal(findMatchGroups(lv1Board).length, 0);
+
+  const badSwap = performSwap(lv1Board, { row: 0, col: 0 }, { row: 0, col: 1 });
+  assert.equal(badSwap.valid, false);
+  assert.equal(badSwap.consumedMove, false);
+
+  // Inject an unrelated pre-existing 3-match on row 7 and ensure swapping (0,0)<->(0,1) is STILL rejected
+  const polluted = createBoardFromLevel(getLevelById(1));
+  polluted.cells[7][5].piece = { id: 8001, kind: 'normal', color: 'leaf' };
+  polluted.cells[7][6].piece = { id: 8002, kind: 'normal', color: 'leaf' };
+  polluted.cells[7][7].piece = { id: 8003, kind: 'normal', color: 'leaf' };
+
+  const stillRejected = performSwap(polluted, { row: 0, col: 0 }, { row: 0, col: 1 });
+  assert.equal(stillRejected.valid, false);
+  assert.equal(stillRejected.consumedMove, false);
+
+  // Every move reported by findAvailableMoves on Level 1 must be accepted by performSwap / activateBonusAt
+  const legalMoves = findAvailableMoves(lv1Board);
+  assert.ok(legalMoves.length > 0);
+  for (const mv of legalMoves) {
+    if (mv.type === 'swap' && mv.b) {
+      const check = performSwap(lv1Board, mv.a, mv.b);
+      assert.equal(check.valid, true, `Move (${mv.a.row},${mv.a.col})<->(${mv.b.row},${mv.b.col}) must be legal`);
+    }
+  }
+});
+
+test('two overlapping Eclats at (3,3) and (3,4) cut rope on (2,3) flower and protect flower during wave 1', () => {
+  const layout = [
+    'LBDFLBDF',
+    'DFLBDFLB',
+    'LBDFLBDF',
+    'DFLBDFLB',
+    'LBDFLBDF',
+    'DFLBDFLB',
+    'LBDFLBDF',
+    'DFLBDDLD',
+  ];
+  const board = createBoardFromLevel(
+    makeBaseLevel({
+      initialLayout: layout,
+      goals: [{ id: 'g_rope', type: 'rope', target: 1, label: 'Cordes' }],
+      blockers: [
+        { row: 3, col: 3, kind: 'bonus_eclat' },
+        { row: 3, col: 4, kind: 'bonus_eclat' },
+        { row: 2, col: 3, kind: 'rope', color: 'flower' },
+      ],
+    }),
+  );
+
+  assert.equal(board.cells[2][3].rope, true);
+  assert.equal(board.cells[2][3].piece?.kind, 'normal');
+
+  const res = performSwap(board, { row: 3, col: 3 }, { row: 3, col: 4 });
+  assert.equal(res.valid, true);
+
+  const wave0 = res.waves[0];
+  // Rope at (2,3) MUST be cut in wave 0
+  assert.ok(
+    wave0.cutRopes.some((c) => c.row === 2 && c.col === 3),
+    'Rope at (2,3) must be cut in wave 0',
+  );
+  // The freed flower at (2,3) MUST NOT be cleared in wave 0
+  assert.equal(
+    wave0.cleared.some((c) => c.row === 2 && c.col === 3),
+    false,
+    'Freed flower at (2,3) must be protected for the rest of wave 0 after its rope is cut',
+  );
+});
+
+test('createBoardFromLevel throws and shuffleBoard returns false cleanly when no legal swap can exist', () => {
+  // 2x2 grid with 4 distinct colors cannot form a 3-match -> createBoardFromLevel reports failure honestly
+  assert.throws(
+    () =>
+      createBoardFromLevel(
+        makeBaseLevel({
+          rows: 2,
+          cols: 2,
+          initialLayout: ['LB', 'DF'],
+        }),
+      ),
+    /Impossible de stabiliser/,
+  );
+
+  // Direct shuffleBoard call on a 2x2 deadlocked state returns false and preserves original pieces
+  const validBoard = createBoardFromLevel(makeBaseLevel());
+  const deadlocked = {
+    ...validBoard,
+    rows: 2,
+    cols: 2,
+    cells: [
+      [
+        { row: 0, col: 0, active: true, piece: { id: 1, kind: 'normal' as const, color: 'leaf' as const }, crateLayers: 0 as const, rope: false, isExit: false },
+        { row: 0, col: 1, active: true, piece: { id: 2, kind: 'normal' as const, color: 'berry' as const }, crateLayers: 0 as const, rope: false, isExit: false },
+      ],
+      [
+        { row: 1, col: 0, active: true, piece: { id: 3, kind: 'normal' as const, color: 'drop' as const }, crateLayers: 0 as const, rope: false, isExit: false },
+        { row: 1, col: 1, active: true, piece: { id: 4, kind: 'normal' as const, color: 'flower' as const }, crateLayers: 0 as const, rope: false, isExit: false },
+      ],
+    ],
+  };
+  const beforeColors = deadlocked.cells.flat().map((c) => (c.piece?.kind === 'normal' ? c.piece.color : null));
+  const ok = shuffleBoard(deadlocked);
+  assert.equal(ok, false);
+  const afterColors = deadlocked.cells.flat().map((c) => (c.piece?.kind === 'normal' ? c.piece.color : null));
+  assert.deepEqual(afterColors, beforeColors);
+});
+

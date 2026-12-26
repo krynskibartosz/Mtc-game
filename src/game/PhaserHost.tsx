@@ -41,7 +41,7 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
         antialias: true,
         roundPixels: false,
       },
-      scene: [GardenScene, BoardScene],
+      scene: [],
     };
 
     const game = new Phaser.Game(config);
@@ -63,13 +63,20 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
       }
     };
 
-    // Start initial scene once Phaser boots
+    // Register scenes without auto-start so only the single authoritative initial scene starts
     const startInitial = () => {
+      if (!game.scene.getScene('GardenScene')) {
+        game.scene.add('GardenScene', GardenScene, false);
+      }
+      if (!game.scene.getScene('BoardScene')) {
+        game.scene.add('BoardScene', BoardScene, false);
+      }
       const mode = bridgeRef.current.getMode();
-      if (mode === 'board' && bridgeRef.current.getProgress().activeAttempt) {
+      const attempt = bridgeRef.current.getProgress().activeAttempt;
+      if (mode === 'board' && attempt) {
         game.scene.start('BoardScene', {
           bridge: bridgeRef.current,
-          board: bridgeRef.current.getProgress().activeAttempt!.board,
+          board: attempt.board,
         });
       } else {
         game.scene.start('GardenScene', { bridge: bridgeRef.current });
@@ -94,10 +101,13 @@ export function PhaserHost({ bridge }: PhaserHostProps) {
         }
         if (cmd.mode === 'board') {
           if (game.scene.isActive('GardenScene')) game.scene.stop('GardenScene');
-          game.scene.start('BoardScene', {
-            bridge: bridgeRef.current,
-            board: bridgeRef.current.getProgress().activeAttempt?.board,
-          });
+          const attempt = bridgeRef.current.getProgress().activeAttempt;
+          if (attempt) {
+            game.scene.start('BoardScene', {
+              bridge: bridgeRef.current,
+              board: attempt.board,
+            });
+          }
         } else {
           if (game.scene.isActive('BoardScene')) game.scene.stop('BoardScene');
           game.scene.start('GardenScene', { bridge: bridgeRef.current });

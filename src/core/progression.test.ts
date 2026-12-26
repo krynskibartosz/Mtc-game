@@ -8,8 +8,13 @@ import {
   createInitialProgress,
   finalizeFailedOrAbandonedAttempt,
   getDiscoveredSpeciesCount,
+  getPendingWorldObservations,
+  getWorldSpeciesPresence,
+  isChapterOneComplete,
   LIFE_REGEN_MS,
+  markColonyObserved,
   recordSpeciesObservation,
+  resolveResumeState,
   setSlotVariant,
   startLevelAttempt,
   syncLifeRegen,
@@ -171,3 +176,114 @@ test('out-of-moves continuation does not pre-debit a life; winning afterwards ke
   const regened = syncLifeRegen(afterFail.progress, 3500 + LIFE_REGEN_MS);
   assert.equal(regened.lives, 5);
 });
+
+test('resolveResumeState unifies initial scene for playing, out_of_moves, lost, and won without double-crediting', () => {
+  // 1) Mid-level playing attempt -> resumes directly on 'board'
+  let prog = createInitialProgress(1000);
+  const b2 = createBoardFromLevel(getLevelById(2));
+  prog = startLevelAttempt(prog, 2, b2, 1000).progress;
+  const rPlaying = resolveResumeState(prog, 1500);
+  assert.equal(rPlaying.sceneMode, 'board');
+  assert.equal(rPlaying.victorySummary, null);
+  assert.equal(rPlaying.progress.activeAttempt?.levelId, 2);
+
+  // 2) out_of_moves attempt -> stays on 'board' so defeat/continuation transition is NOT silently lost
+  const bOut = createBoardFromLevel(getLevelById(2));
+  bOut.hadValidMove = true;
+  bOut.movesLeft = 0;
+  bOut.status = 'out_of_moves';
+  const progOut = startLevelAttempt(createInitialProgress(1000), 2, bOut, 1000).progress;
+  const rOut = resolveResumeState(progOut, 1500);
+  assert.equal(rOut.sceneMode, 'board');
+  assert.equal(rOut.progress.activeAttempt?.board.status, 'out_of_moves');
+  assert.equal(rOut.progress.lives, 5);
+
+  // 3) Unclaimed won attempt -> claims once and returns victorySummary; second reload returns 'garden' with 0 extra stars
+  const bWon = createBoardFromLevel(getLevelById(1));
+  bWon.status = 'won';
+  bWon.score = 1500;
+  const progWon = startLevelAttempt(createInitialProgress(1000), 1, bWon, 1000).progress;
+  const rWon1 = resolveResumeState(progWon, 2000);
+  assert.equal(rWon1.sceneMode, 'board');
+  assert.ok(rWon1.victorySummary);
+  assert.equal(rWon1.victorySummary!.starsEarned, 1);
+  assert.equal(rWon1.progress.stars, 1);
+  assert.equal(rWon1.progress.coins, 250);
+
+  const rWon2 = resolveResumeState(rWon1.progress, 2500);
+  assert.equal(rWon2.sceneMode, 'garden');
+  assert.equal(rWon2.victorySummary, null);
+  assert.equal(rWon2.progress.activeAttempt, null);
+  assert.equal(rWon2.progress.stars, 1);
+  assert.equal(rWon2.progress.coins, 250);
+
+  // 4) Explicitly lost attempt -> finalizes life debit cleanly and returns to 'garden'
+  const bLost = createBoardFromLevel(getLevelById(2));
+  bLost.hadValidMove = true;
+  bLost.status = 'lost';
+  const progLost = startLevelAttempt(createInitialProgress(1000), 2, bLost, 1000).progress;
+  const rLost = resolveResumeState(progLost, 2000);
+  assert.equal(rLost.sceneMode, 'garden');
+  assert.equal(rLost.progress.activeAttempt, null);
+  assert.equal(rLost.progress.lives, 4);
+});
+
+test('apiary A04 observation & A05 chapter completion gating wait for honey harvest jar', () => {
+  let prog = createInitialProgress(1000);
+  prog.stars = 20;
+  for (const t of TASKS) {
+    prog = completeTaskTransaction(prog, t.id, undefined, 2000).progress;
+  }
+
+  // After completing A04, markColonyObserved records colonyObserved
+  assert.equal(prog.apiary.colonyObserved, false);
+  prog = markColonyObserved(prog);
+  assert.equal(prog.apiary.colonyObserved, true);
+
+  // Even with all 15 tasks (including A05) paid, chapter 1 is NOT complete until honey harvest finishes
+  assert.equal(isChapterOneComplete(prog), false);
+
+  // Completing the harvest marks chapter 1 complete and creates 1 jar idempotently
+  const h = completeHoneyHarvest(prog, 'first_harvest', 'fleurs_jardin', 'Miel de fleurs du jardin', 3000);
+  assert.equal(h.created, true);
+  assert.equal(isChapterOneComplete(h.progress), true);
+  assert.equal(h.progress.apiary.honeyJars.length, 1);
+});
+
+test('living garden keeps discovered species visible without pending pins and separates Paon-du-jour stages', () => {
+  let prog = createInitialProgress(1000);
+  prog.stars = 10;
+  prog = completeTaskTransaction(prog, 'J01', undefined, 1500).progress;
+
+  // Before discovery: Paquerette is present AND pending observation
+  let presence = getWorldSpeciesPresence(prog);
+  assert.ok(presence.some((p) => p.speciesId === 'paquerette' && p.isPendingObservation === true));
+  assert.equal(getPendingWorldObservations(prog).length, 1);
+
+  // After discovery: Paquerette remains alive in garden with isPendingObservation = false
+  prog = recordSpeciesObservation(prog, 'paquerette', 'paquerette_capitule', 2000).progress;
+  presence = getWorldSpeciesPresence(prog);
+  assert.ok(presence.some((p) => p.speciesId === 'paquerette' && p.isPendingObservation === false));
+  assert.equal(getPendingWorldObservations(prog).length, 0);
+
+  // Unlock up to S01 -> Paon-du-jour stage 1 (paon_chenilles) appears
+  for (const id of ['J02', 'J03', 'J04', 'J05', 'S01']) {
+    prog = completeTaskTransaction(prog, id, undefined, 2500).progress;
+  }
+  presence = getWorldSpeciesPresence(prog);
+  const stage1 = presence.find((p) => p.speciesId === 'paon_du_jour');
+  assert.ok(stage1);
+  assert.equal(stage1!.observationId, 'paon_chenilles');
+  assert.equal(stage1!.motionStyle, 'crawl');
+
+  // Discover caterpillars, then unlock S02 -> adult butterfly stage (paon_adulte) appears with flutter motion
+  prog = recordSpeciesObservation(prog, 'paon_du_jour', 'paon_chenilles', 3000).progress;
+  prog = completeTaskTransaction(prog, 'S02', undefined, 3500).progress;
+  presence = getWorldSpeciesPresence(prog);
+  const paonEntries = presence.filter((p) => p.speciesId === 'paon_du_jour');
+  assert.equal(paonEntries.length, 1);
+  assert.equal(paonEntries[0].observationId, 'paon_adulte');
+  assert.equal(paonEntries[0].isPendingObservation, true);
+  assert.equal(paonEntries[0].motionStyle, 'flutter');
+});
+

@@ -12,6 +12,7 @@ interface BiodexModalProps {
 
 export function BiodexModal({ progress, initialSpeciesId = null, onClose }: BiodexModalProps) {
   const [selectedId, setSelectedId] = useState<string | null>(initialSpeciesId);
+  const [selectedObsId, setSelectedObsId] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
 
   const discoveredCount = Object.keys(progress.discoveredSpecies).length;
@@ -20,6 +21,11 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
     : null;
 
   const selectedRecord = selectedSpecies ? progress.discoveredSpecies[selectedSpecies.id] : undefined;
+  const resolvedStageObsId = selectedSpecies && selectedRecord
+    ? (selectedObsId && selectedRecord.observationIds.includes(selectedObsId)
+        ? selectedObsId
+        : selectedRecord.observationIds[selectedRecord.observationIds.length - 1])
+    : undefined;
 
   return (
     <div
@@ -58,6 +64,7 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
                 type="button"
                 onClick={() => {
                   setSelectedId(null);
+                  setSelectedObsId(null);
                   setShowSource(false);
                 }}
                 className="text-xs font-extrabold text-[#246A43] hover:underline cursor-pointer"
@@ -67,7 +74,11 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
 
               <div className="rounded-2xl overflow-hidden border-2 border-[#C8A874] bg-[#FFFDF7]">
                 <div className="h-44 sm:h-52 w-full">
-                  <SpeciesIllustration speciesId={selectedSpecies.id} discovered />
+                  <SpeciesIllustration
+                    speciesId={selectedSpecies.id}
+                    observationId={resolvedStageObsId}
+                    discovered
+                  />
                 </div>
                 <div className="p-4 sm:p-5 space-y-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -97,13 +108,19 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {selectedSpecies.game.observations.map((obs) => {
                         const seen = selectedRecord.observationIds.includes(obs.id);
+                        const isActiveStage = seen && resolvedStageObsId === obs.id && selectedSpecies.game.observations.length > 1;
                         return (
-                          <div
+                          <button
                             key={obs.id}
-                            className={`rounded-xl p-3 border text-xs ${
+                            type="button"
+                            disabled={!seen || selectedSpecies.game.observations.length <= 1}
+                            onClick={() => seen && setSelectedObsId(obs.id)}
+                            className={`rounded-xl p-3 border text-xs text-left transition-colors ${
                               seen
-                                ? 'bg-[#EEF7E6] border-[#87BA48] text-[#214F32]'
-                                : 'bg-[#F5ECD9] border-[#D8C4A0] text-[#7A6248]'
+                                ? isActiveStage
+                                  ? 'bg-[#E2F3D4] border-[#246A43] text-[#1C472C] ring-2 ring-[#87BA48]/40 cursor-pointer'
+                                  : 'bg-[#EEF7E6] border-[#87BA48] text-[#214F32] cursor-pointer'
+                                : 'bg-[#F5ECD9] border-[#D8C4A0] text-[#7A6248] cursor-default'
                             }`}
                           >
                             <div className="font-extrabold flex items-center gap-1.5">
@@ -117,7 +134,7 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
                             <p className="mt-1 leading-snug">
                               {seen ? obs.behaviorText : 'À observer au jardin après la suite des aménagements.'}
                             </p>
-                          </div>
+                          </button>
                         );
                       })}
                     </div>
@@ -165,7 +182,10 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
                     key={sp.id}
                     type="button"
                     disabled={!isDiscovered}
-                    onClick={() => setSelectedId(sp.id)}
+                    onClick={() => {
+                      setSelectedId(sp.id);
+                      setSelectedObsId(null);
+                    }}
                     className={`rounded-2xl overflow-hidden border-2 text-left transition-transform ${
                       isDiscovered
                         ? 'bg-[#FFFDF7] border-[#B68B4C] cursor-pointer hover:scale-[1.02] active:scale-[0.98]'
@@ -173,7 +193,13 @@ export function BiodexModal({ progress, initialSpeciesId = null, onClose }: Biod
                     }`}
                   >
                     <div className="h-24 sm:h-28 w-full relative">
-                      <SpeciesIllustration speciesId={sp.id} discovered={isDiscovered} />
+                      <SpeciesIllustration
+                        speciesId={sp.id}
+                        observationId={
+                          record ? record.observationIds[record.observationIds.length - 1] : undefined
+                        }
+                        discovered={isDiscovered}
+                      />
                       {isDiscovered && sp.game.observations.length > 1 && (
                         <span className="absolute top-1.5 right-1.5 px-1.5 py-0.5 rounded-md bg-[#246A43]/90 text-white text-[10px] font-bold tabular-nums">
                           {record.observationIds.length}/{sp.game.observations.length}

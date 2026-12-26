@@ -1,96 +1,315 @@
-import { GameProgress } from '../core/types';
+import {
+  ActiveAttempt,
+  BoardCell,
+  BoardState,
+  BoardStatus,
+  BonusKind,
+  CellPiece,
+  GameProgress,
+  GoalProgress,
+  GoalType,
+  HoneyJar,
+  PIECE_COLOR_ORDER,
+  PieceColor,
+} from '../core/types';
 import { createInitialProgress, SAVE_VERSION, syncLifeRegen } from '../core/progression';
+import { LEVELS } from '../data/levels';
+import { GARDEN_SLOTS, TASKS } from '../data/world';
+import { SPECIES_BY_ID } from '../data/species';
 
 export const STORAGE_KEY = 'biodex_jardins_du_vivant_save_v1';
 
+const VALID_LEVEL_BY_ID = new Map(LEVELS.map((l) => [l.id, l]));
+const VALID_TASK_IDS = new Set(TASKS.map((t) => t.id));
+const VALID_SLOT_VARIANTS = new Map(
+  GARDEN_SLOTS.filter((s) => s.variants && s.variants.length > 0).map((s) => [
+    s.id,
+    new Set(s.variants!.map((v) => v.id)),
+  ]),
+);
+const VALID_COLORS = new Set<string>(PIECE_COLOR_ORDER);
+const VALID_BONUSES = new Set<BonusKind>(['eclat', 'bourrasque', 'tourbillon', 'tempete', 'sphere']);
+const VALID_GOAL_TYPES = new Set<GoalType>(['collect', 'crate', 'rope', 'capsule']);
+const VALID_STATUSES = new Set<BoardStatus>(['playing', 'won', 'out_of_moves', 'lost']);
+const VALID_JAR_LABELS = new Set<HoneyJar['labelId']>(['fleurs_jardin', 'trefle_soleil', 'premier_rucher']);
+
+function isPlainObject(v: unknown): v is Record<string, unknown> {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+function isNonNegInt(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 0;
+}
+
+function isFiniteNumber(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+function validatePiece(raw: unknown): CellPiece | null | undefined {
+  if (raw === null) return null;
+  if (!isPlainObject(raw)) return undefined;
+  if (!isNonNegInt(raw.id) || raw.id < 1) return undefined;
+
+  if (raw.kind === 'normal') {
+    if (typeof raw.color !== 'string' || !VALID_COLORS.has(raw.color)) return undefined;
+    return { id: raw.id, kind: 'normal', color: raw.color as PieceColor };
+  }
+  if (raw.kind === 'bonus') {
+    if (typeof raw.bonus !== 'string' || !VALID_BONUSES.has(raw.bonus as BonusKind)) return undefined;
+    return { id: raw.id, kind: 'bonus', bonus: raw.bonus as BonusKind };
+  }
+  if (raw.kind === 'capsule') {
+    return { id: raw.id, kind: 'capsule' };
+  }
+  return undefined;
+}
+
+function validateBoardState(raw: unknown, expectedLevelId: number): BoardState | null {
+  if (!isPlainObject(raw)) return null;
+  const level = VALID_LEVEL_BY_ID.get(expectedLevelId);
+  if (!level) return null;
+
+  if (raw.levelId !== expectedLevelId) return null;
+  if (raw.rows !== level.rows || raw.cols !== level.cols) return null;
+
+  if (!Array.isArray(raw.colors) || raw.colors.length === 0) return null;
+  const colors: PieceColor[] = [];
+  for (const c of raw.colors) {
+    if (typeof c !== 'string' || !VALID_COLORS.has(c)) return null;
+    colors.push(c as PieceColor);
+  }
+
+  if (!Array.isArray(raw.cells) || raw.cells.length !== level.rows) return null;
+  const cells: BoardCell[][] = [];
+  for (let r = 0; r < level.rows; r++) {
+    const rawRow = raw.cells[r];
+    if (!Array.isArray(rawRow) || rawRow.length !== level.cols) return null;
+    const row: BoardCell[] = [];
+    for (let c = 0; c < level.cols; c++) {
+      const rawCell = rawRow[c];
+      if (!isPlainObject(rawCell)) return null;
+      if (rawCell.row !== r || rawCell.col !== c) return null;
+      if (typeof rawCell.active !== 'boolean') return null;
+      if (rawCell.crateLayers !== 0 && rawCell.crateLayers !== 1 && rawCell.crateLayers !== 2) return null;
+      if (typeof rawCell.rope !== 'boolean' || typeof rawCell.isExit !== 'boolean') return null;
+      const piece = validatePiece(rawCell.piece);
+      if (piece === undefined) return null;
+      // Crate cells cannot hold a piece or rope simultaneously
+      if (rawCell.crateLayers > 0 && (piece !== null || rawCell.rope)) return null;
+      // Roped cell must hold a piece
+      if (rawCell.rope && piece === null) return null;
+      row.push({
+        row: r,
+        col: c,
+        active: rawCell.active,
+        piece,
+        crateLayers: rawCell.crateLayers,
+        rope: rawCell.rope,
+        isExit: rawCell.isExit,
+      });
+    }
+    cells.push(row);
+  }
+
+  if (!Array.isArray(raw.goals) || raw.goals.length === 0) return null;
+  const goals: GoalProgress[] = [];
+  for (const g of raw.goals) {
+    if (!isPlainObject(g)) return null;
+    if (typeof g.id !== 'string' || !g.id.trim()) return null;
+    if (typeof g.type !== 'string' || !VALID_GOAL_TYPES.has(g.type as GoalType)) return null;
+    if (!isNonNegInt(g.target) || g.target < 1) return null;
+    if (!isNonNegInt(g.current) || g.current > g.target) return null;
+    if (typeof g.label !== 'string') return null;
+    if (g.type === 'collect') {
+      if (typeof g.color !== 'string' || !VALID_COLORS.has(g.color)) return null;
+    } else if (g.color !== undefined) {
+      if (typeof g.color !== 'string' || !VALID_COLORS.has(g.color)) return null;
+    }
+    goals.push({
+      id: g.id,
+      type: g.type as GoalType,
+      color: g.color as PieceColor | undefined,
+      target: g.target,
+      current: g.current,
+      label: g.label,
+    });
+  }
+
+  if (!isNonNegInt(raw.movesLeft)) return null;
+  if (!isNonNegInt(raw.score)) return null;
+  if (!isNonNegInt(raw.rainbowCharge)) return null;
+  if (!isNonNegInt(raw.rainbowCapacity) || raw.rainbowCapacity < 1) return null;
+  if (!isNonNegInt(raw.nextPieceId) || raw.nextPieceId < 1) return null;
+  if (!isFiniteNumber(raw.rngState)) return null;
+  if (typeof raw.status !== 'string' || !VALID_STATUSES.has(raw.status as BoardStatus)) return null;
+  if (typeof raw.extraMovesUsed !== 'boolean' || typeof raw.hadValidMove !== 'boolean') return null;
+  if (!isNonNegInt(raw.capsulesRemainingToSpawn)) return null;
+
+  return {
+    levelId: expectedLevelId,
+    rows: level.rows,
+    cols: level.cols,
+    colors,
+    cells,
+    goals,
+    movesLeft: raw.movesLeft,
+    score: raw.score,
+    rainbowCharge: raw.rainbowCharge,
+    rainbowCapacity: raw.rainbowCapacity,
+    nextPieceId: raw.nextPieceId,
+    rngState: raw.rngState,
+    status: raw.status as BoardStatus,
+    extraMovesUsed: raw.extraMovesUsed,
+    hadValidMove: raw.hadValidMove,
+    capsulesRemainingToSpawn: raw.capsulesRemainingToSpawn,
+  };
+}
+
 /**
- * Validates and migrates a raw JSON payload into a safe GameProgress object.
- * Guarantees the app never gets stuck on a corrupted save.
+ * Strictly validates a raw JSON payload into a safe GameProgress object.
+ * Rejects malformed IDs, missing observation arrays, out-of-range counters,
+ * invalid honey jars, and corrupted activeAttempt boards so invalid imports
+ * show an error and never corrupt live progression.
  */
 export function parseAndValidateSave(raw: unknown, now: number = Date.now()): GameProgress | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  if (obj.version !== SAVE_VERSION) return null;
+  if (!isPlainObject(raw)) return null;
+  if (raw.version !== SAVE_VERSION) return null;
 
   const base = createInitialProgress(now);
 
-  const stars = typeof obj.stars === 'number' && Number.isFinite(obj.stars) && obj.stars >= 0 ? Math.floor(obj.stars) : base.stars;
-  const coins = typeof obj.coins === 'number' && Number.isFinite(obj.coins) && obj.coins >= 0 ? Math.floor(obj.coins) : base.coins;
-  const maxLives = typeof obj.maxLives === 'number' && obj.maxLives >= 1 ? Math.floor(obj.maxLives) : base.maxLives;
-  const lives =
-    typeof obj.lives === 'number' && Number.isFinite(obj.lives)
-      ? Math.max(0, Math.min(maxLives, Math.floor(obj.lives)))
-      : base.lives;
-  const lastLifeRegenAt =
-    typeof obj.lastLifeRegenAt === 'number' && Number.isFinite(obj.lastLifeRegenAt) ? obj.lastLifeRegenAt : now;
+  if (!isNonNegInt(raw.stars)) return null;
+  if (!isNonNegInt(raw.coins)) return null;
+  if (!isNonNegInt(raw.maxLives) || raw.maxLives < 1 || raw.maxLives > 20) return null;
+  if (!isNonNegInt(raw.lives) || raw.lives > raw.maxLives) return null;
+  if (!isFiniteNumber(raw.lastLifeRegenAt)) return null;
 
-  const rawTools = (obj.tools && typeof obj.tools === 'object' ? obj.tools : {}) as Record<string, unknown>;
+  if (!isPlainObject(raw.tools)) return null;
+  if (!isNonNegInt(raw.tools.shovel) || !isNonNegInt(raw.tools.breeze)) return null;
   const tools = {
-    shovel: typeof rawTools.shovel === 'number' && rawTools.shovel >= 0 ? Math.floor(rawTools.shovel) : base.tools.shovel,
-    breeze: typeof rawTools.breeze === 'number' && rawTools.breeze >= 0 ? Math.floor(rawTools.breeze) : base.tools.breeze,
+    shovel: raw.tools.shovel,
+    breeze: raw.tools.breeze,
   };
 
-  const completedLevels =
-    obj.completedLevels && typeof obj.completedLevels === 'object'
-      ? (obj.completedLevels as GameProgress['completedLevels'])
-      : {};
-
-  const completedTasks =
-    obj.completedTasks && typeof obj.completedTasks === 'object'
-      ? (obj.completedTasks as GameProgress['completedTasks'])
-      : {};
-
-  const slotVariants =
-    obj.slotVariants && typeof obj.slotVariants === 'object'
-      ? { ...base.slotVariants, ...(obj.slotVariants as Record<string, string>) }
-      : base.slotVariants;
-
-  const discoveredSpecies =
-    obj.discoveredSpecies && typeof obj.discoveredSpecies === 'object'
-      ? (obj.discoveredSpecies as GameProgress['discoveredSpecies'])
-      : {};
-
-  const rawApiary = (obj.apiary && typeof obj.apiary === 'object' ? obj.apiary : {}) as Record<string, unknown>;
-  const apiary: GameProgress['apiary'] = {
-    colonyObserved: Boolean(rawApiary.colonyObserved),
-    harvestCompleted: Boolean(rawApiary.harvestCompleted),
-    honeyJars: Array.isArray(rawApiary.honeyJars) ? (rawApiary.honeyJars as GameProgress['apiary']['honeyJars']) : [],
-  };
-
-  const rawSettings = (obj.settings && typeof obj.settings === 'object' ? obj.settings : {}) as Record<string, unknown>;
-  const settings = {
-    soundEnabled: typeof rawSettings.soundEnabled === 'boolean' ? rawSettings.soundEnabled : base.settings.soundEnabled,
-    reducedMotion: typeof rawSettings.reducedMotion === 'boolean' ? rawSettings.reducedMotion : base.settings.reducedMotion,
-  };
-
-  // Validate optional saved activeAttempt (always saved only at a stable post-resolution state)
-  let activeAttempt: GameProgress['activeAttempt'] = null;
-  if (obj.activeAttempt && typeof obj.activeAttempt === 'object') {
-    const att = obj.activeAttempt as Record<string, unknown>;
-    if (
-      typeof att.attemptId === 'string' &&
-      typeof att.levelId === 'number' &&
-      att.board &&
-      typeof att.board === 'object' &&
-      Array.isArray((att.board as Record<string, unknown>).cells)
-    ) {
-      activeAttempt = att as unknown as GameProgress['activeAttempt'];
-    }
+  if (!isPlainObject(raw.completedLevels)) return null;
+  const completedLevels: GameProgress['completedLevels'] = {};
+  for (const [k, v] of Object.entries(raw.completedLevels)) {
+    const levelId = Number(k);
+    if (!Number.isInteger(levelId) || !VALID_LEVEL_BY_ID.has(levelId)) return null;
+    if (!isPlainObject(v) || !isNonNegInt(v.bestScore) || !isFiniteNumber(v.completedAt)) return null;
+    completedLevels[levelId] = { bestScore: v.bestScore, completedAt: v.completedAt };
   }
 
-  const seenDialogues =
-    obj.seenDialogues && typeof obj.seenDialogues === 'object'
-      ? (obj.seenDialogues as Record<string, boolean>)
-      : {};
+  if (!isPlainObject(raw.completedTasks)) return null;
+  const completedTasks: GameProgress['completedTasks'] = {};
+  for (const [taskId, v] of Object.entries(raw.completedTasks)) {
+    if (!VALID_TASK_IDS.has(taskId)) return null;
+    if (!isPlainObject(v) || !isFiniteNumber(v.completedAt)) return null;
+    completedTasks[taskId] = { completedAt: v.completedAt };
+  }
+
+  if (!isPlainObject(raw.slotVariants)) return null;
+  const slotVariants: Record<string, string> = { ...base.slotVariants };
+  for (const [slotId, variantId] of Object.entries(raw.slotVariants)) {
+    const allowed = VALID_SLOT_VARIANTS.get(slotId);
+    if (!allowed || typeof variantId !== 'string' || !allowed.has(variantId)) return null;
+    slotVariants[slotId] = variantId;
+  }
+
+  if (!isPlainObject(raw.discoveredSpecies)) return null;
+  const discoveredSpecies: GameProgress['discoveredSpecies'] = {};
+  for (const [speciesId, v] of Object.entries(raw.discoveredSpecies)) {
+    const sp = SPECIES_BY_ID[speciesId];
+    if (!sp) return null;
+    if (!isPlainObject(v)) return null;
+    if (!isFiniteNumber(v.firstObservedAt)) return null;
+    if (!Array.isArray(v.observationIds) || v.observationIds.length === 0) return null;
+    const validObsIds = new Set(sp.game.observations.map((o) => o.id));
+    const cleanedObs: string[] = [];
+    for (const obsId of v.observationIds) {
+      if (typeof obsId !== 'string' || !validObsIds.has(obsId)) return null;
+      if (!cleanedObs.includes(obsId)) cleanedObs.push(obsId);
+    }
+    discoveredSpecies[speciesId] = {
+      firstObservedAt: v.firstObservedAt,
+      observationIds: cleanedObs,
+    };
+  }
+
+  if (!isPlainObject(raw.apiary)) return null;
+  if (typeof raw.apiary.colonyObserved !== 'boolean' || typeof raw.apiary.harvestCompleted !== 'boolean') return null;
+  if (!Array.isArray(raw.apiary.honeyJars)) return null;
+  const honeyJars: HoneyJar[] = [];
+  const seenHarvestKeys = new Set<string>();
+  for (const j of raw.apiary.honeyJars) {
+    if (!isPlainObject(j)) return null;
+    if (typeof j.id !== 'string' || !j.id.trim()) return null;
+    if (typeof j.harvestKey !== 'string' || !j.harvestKey.trim()) return null;
+    if (seenHarvestKeys.has(j.harvestKey)) return null;
+    seenHarvestKeys.add(j.harvestKey);
+    if (typeof j.labelId !== 'string' || !VALID_JAR_LABELS.has(j.labelId as HoneyJar['labelId'])) return null;
+    if (typeof j.title !== 'string' || !j.title.trim()) return null;
+    if (!isFiniteNumber(j.harvestedAt)) return null;
+    honeyJars.push({
+      id: j.id,
+      harvestKey: j.harvestKey,
+      labelId: j.labelId as HoneyJar['labelId'],
+      title: j.title,
+      harvestedAt: j.harvestedAt,
+    });
+  }
+  // Consistency: harvestCompleted implies at least 1 recorded jar
+  if (raw.apiary.harvestCompleted && honeyJars.length === 0) return null;
+  const apiary: GameProgress['apiary'] = {
+    colonyObserved: raw.apiary.colonyObserved,
+    harvestCompleted: raw.apiary.harvestCompleted,
+    honeyJars,
+  };
+
+  if (!isPlainObject(raw.settings)) return null;
+  if (typeof raw.settings.soundEnabled !== 'boolean' || typeof raw.settings.reducedMotion !== 'boolean') return null;
+  const settings = {
+    soundEnabled: raw.settings.soundEnabled,
+    reducedMotion: raw.settings.reducedMotion,
+  };
+
+  // Validate optional activeAttempt strictly
+  let activeAttempt: ActiveAttempt | null = null;
+  if (raw.activeAttempt !== null && raw.activeAttempt !== undefined) {
+    if (!isPlainObject(raw.activeAttempt)) return null;
+    const att = raw.activeAttempt;
+    if (typeof att.attemptId !== 'string' || !att.attemptId.trim()) return null;
+    if (!isNonNegInt(att.levelId) || !VALID_LEVEL_BY_ID.has(att.levelId)) return null;
+    if (typeof att.rewardClaimed !== 'boolean' || typeof att.lifeDebited !== 'boolean') return null;
+    if (!isFiniteNumber(att.startedAt)) return null;
+    const board = validateBoardState(att.board, att.levelId);
+    if (!board) return null;
+    activeAttempt = {
+      attemptId: att.attemptId,
+      levelId: att.levelId,
+      board,
+      rewardClaimed: att.rewardClaimed,
+      lifeDebited: att.lifeDebited,
+      startedAt: att.startedAt,
+    };
+  }
+
+  const seenDialogues: Record<string, boolean> = {};
+  if (raw.seenDialogues !== undefined) {
+    if (!isPlainObject(raw.seenDialogues)) return null;
+    for (const [k, v] of Object.entries(raw.seenDialogues)) {
+      if (typeof v !== 'boolean') return null;
+      seenDialogues[k] = v;
+    }
+  }
 
   return syncLifeRegen(
     {
       version: SAVE_VERSION,
-      stars,
-      coins,
-      lives,
-      maxLives,
-      lastLifeRegenAt,
+      stars: raw.stars,
+      coins: raw.coins,
+      lives: raw.lives,
+      maxLives: raw.maxLives,
+      lastLifeRegenAt: raw.lastLifeRegenAt,
       tools,
       completedLevels,
       completedTasks,
@@ -122,23 +341,38 @@ export function loadProgress(now: number = Date.now()): { progress: GameProgress
   }
 }
 
+export interface SavePersistenceResult {
+  ok: boolean;
+  error?: string;
+}
+
 /**
  * Atomic single-key write: progression, tool stocks, and stable mid-attempt board state
- * are always persisted together so a reload can never split an effect from its cost.
+ * are always persisted together. Surfaces errors clearly so the UI can warn the player
+ * and offer an immediate in-memory JSON export.
  */
-export function saveProgress(progress: GameProgress): void {
+export function saveProgress(progress: GameProgress): SavePersistenceResult {
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
-  } catch {
-    // Storage quota or private mode fallback: keep in memory safely
+    return { ok: true };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : 'stockage local indisponible';
+    return {
+      ok: false,
+      error: `Impossible d’enregistrer automatiquement (${detail}). Exporte ta sauvegarde depuis les réglages pour ne rien perdre.`,
+    };
   }
 }
 
-export function clearSavedProgress(): void {
+export function clearSavedProgress(): SavePersistenceResult {
   try {
     window.localStorage.removeItem(STORAGE_KEY);
-  } catch {
-    // ignore
+    return { ok: true };
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : 'Impossible d’effacer le stockage local.',
+    };
   }
 }
 
@@ -146,12 +380,18 @@ export function exportProgressJson(progress: GameProgress): string {
   return JSON.stringify(progress, null, 2);
 }
 
-export function importProgressJson(jsonText: string, now: number = Date.now()): { progress: GameProgress | null; error?: string } {
+export function importProgressJson(
+  jsonText: string,
+  now: number = Date.now(),
+): { progress: GameProgress | null; error?: string } {
   try {
     const parsed = JSON.parse(jsonText);
     const validated = parseAndValidateSave(parsed, now);
     if (!validated) {
-      return { progress: null, error: 'Format de sauvegarde BIODEX invalide ou version incompatible.' };
+      return {
+        progress: null,
+        error: 'Sauvegarde BIODEX invalide : données corrompues, identifiants inconnus ou version incompatible.',
+      };
     }
     return { progress: validated };
   } catch {

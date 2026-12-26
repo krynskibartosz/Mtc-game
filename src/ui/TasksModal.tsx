@@ -1,7 +1,7 @@
 import { X, MapPin, Hammer, CheckCircle2, Play } from 'lucide-react';
 import { GameProgress, TaskDefinition } from '../core/types';
 import { GARDEN_SLOTS, TASKS, ZONES } from '../data/world';
-import { getAvailableTasks } from '../core/progression';
+import { getAvailableTasks, isChapterOneComplete } from '../core/progression';
 import { StarIcon } from '../assets/uiIcons';
 import { GENERATED_IMAGES } from '../data/assetManifest';
 
@@ -11,6 +11,7 @@ interface TasksModalProps {
   onFocusSlot: (slotId: string) => void;
   onCompleteTask: (taskId: string) => void;
   onGoPlayLevel: () => void;
+  onOpenApiary: () => void;
   onClose: () => void;
 }
 
@@ -20,6 +21,7 @@ export function TasksModal({
   onFocusSlot,
   onCompleteTask,
   onGoPlayLevel,
+  onOpenApiary,
   onClose,
 }: TasksModalProps) {
   const availableTasks = getAvailableTasks(progress);
@@ -161,15 +163,31 @@ export function TasksModal({
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3">
           {availableTasks.length > 0 ? (
             availableTasks.map(renderTaskCard)
-          ) : (
+          ) : isChapterOneComplete(progress) ? (
             <div className="rounded-2xl p-6 bg-[#FFFBF0] border-2 border-[#87BA48] text-center space-y-2">
               <CheckCircle2 className="w-10 h-10 text-[#246A43] mx-auto" />
               <h3 className="font-display font-bold text-xl text-[#2D241B]">
-                Tous les travaux du chapitre 1 sont accomplis !
+                Chapitre 1 accompli !
               </h3>
               <p className="text-sm text-[#594633]">
-                Tu peux continuer à observer les 12 espèces du Biodex, personnaliser tes aménagements par un appui long ou visiter ton petit rucher.
+                Tous les travaux et la première récolte sont terminés. Tu peux continuer à observer les 12 espèces du Biodex, personnaliser tes aménagements ou visiter ton petit rucher.
               </p>
+            </div>
+          ) : (
+            <div className="rounded-2xl p-6 bg-[#FFFBF0] border-2 border-[#F4BB42] text-center space-y-3">
+              <h3 className="font-display font-bold text-xl text-[#2D241B]">
+                Dernière étape : la première récolte
+              </h3>
+              <p className="text-sm text-[#594633]">
+                La table de récolte est prête. Ouvre le petit rucher pour extraire un cadre et conserver ton premier pot de miel sur l’étagère.
+              </p>
+              <button
+                type="button"
+                onClick={onOpenApiary}
+                className="btn-game-gold px-5 py-2.5 rounded-xl text-sm font-extrabold min-h-[44px] cursor-pointer"
+              >
+                Ouvrir le petit rucher
+              </button>
             </div>
           )}
 

@@ -13,16 +13,18 @@ import {
   markColonyObserved,
   recordSpeciesObservation,
   refillLivesDemo,
+  resolveResumeState,
   setSlotVariant,
   startLevelAttempt,
   syncLifeRegen,
   updateActiveAttemptBoard,
+  VictorySummary,
 } from './core/progression';
 import { createBoardFromLevel } from './core/board';
 import { validateGameData } from './core/validation';
 import { DialogueLine, GameProgress, HoneyJar, MoveResult, ToolKind } from './core/types';
 import { getLevelById, LEVELS } from './data/levels';
-import { GARDEN_SLOTS } from './data/world';
+import { CHAPTER_COMPLETE_DIALOGUE, GARDEN_SLOTS } from './data/world';
 import { clearSavedProgress, importProgressJson, loadProgress, saveProgress } from './persistence/storage';
 import { GameBridge } from './game/bridge';
 import { PhaserHost } from './game/PhaserHost';
@@ -50,7 +52,8 @@ const INTRO_DIALOGUE: DialogueLine[] = [
 
 export default function App() {
   const initialLoad = useMemo(() => loadProgress(), []);
-  const [progress, setProgress] = useState<GameProgress>(initialLoad.progress);
+  const initialResume = useMemo(() => resolveResumeState(initialLoad.progress), [initialLoad.progress]);
+  const [progress, setProgress] = useState<GameProgress>(initialResume.progress);
   const progressRef = useRef(progress);
   progressRef.current = progress;
 
@@ -60,11 +63,7 @@ export default function App() {
   }, []);
 
   const [inTitle, setInTitle] = useState(!autostart);
-  const [sceneMode, setSceneMode] = useState<'garden' | 'board'>(
-    initialLoad.progress.activeAttempt && initialLoad.progress.activeAttempt.board.status === 'playing'
-      ? 'board'
-      : 'garden',
-  );
+  const [sceneMode, setSceneMode] = useState<'garden' | 'board'>(initialResume.sceneMode);
   const [activeTool, setActiveTool] = useState<ToolKind | null>(null);
   const [boardBusy, setBoardBusy] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -82,18 +81,15 @@ export default function App() {
     isNewSpecies: boolean;
   } | null>(null);
   const [showApiary, setShowApiary] = useState(false);
+  const [apiaryInitialAction, setApiaryInitialAction] = useState<'observe' | 'harvest' | null>(null);
   const [showWorldMap, setShowWorldMap] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [settingsOpenBackup, setSettingsOpenBackup] = useState(false);
   const [showLivesModal, setShowLivesModal] = useState(false);
   const [showLevelSelect, setShowLevelSelect] = useState(false);
   const [dialogue, setDialogue] = useState<DialogueLine[] | null>(null);
-  const [victorySummary, setVictorySummary] = useState<{
-    levelId: number;
-    score: number;
-    starsEarned: number;
-    coinsEarned: number;
-    isFirstClear: boolean;
-  } | null>(null);
+  const [victorySummary, setVictorySummary] = useState<VictorySummary | null>(initialResume.victorySummary);
+  const [storageError, setStorageError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -118,7 +114,12 @@ export default function App() {
   useEffect(() => {
     sound.setEnabled(progress.settings.soundEnabled);
     document.documentElement.classList.toggle('reduced-motion', progress.settings.reducedMotion);
-    saveProgress(progress);
+    const res = saveProgress(progress);
+    if (!res.ok) {
+      setStorageError(res.error ?? 'Impossible d’enregistrer dans le stockage local.');
+    } else {
+      setStorageError(null);
+    }
   }, [progress]);
 
   // Mirror high-level game state to document.body.dataset.state for accessibility & testing
@@ -183,19 +184,23 @@ export default function App() {
     victorySummary,
   ]);
 
-  // Create stable Phaser <-> React GameBridge
+  // Create stable Phaser <-> React GameBridge initialized with the single authoritative initial scene
   const bridgeRef = useRef<GameBridge | null>(null);
   if (!bridgeRef.current) {
-    bridgeRef.current = new GameBridge(progress, {
-      onSelectTaskPin: () => {},
-      onSelectSpeciesObservation: () => {},
-      onRequestCustomizeSlot: () => {},
-      onOpenApiary: () => {},
-      onShowToast: () => {},
-      onBoardMoveResolved: () => {},
-      onBoardAnimationBusyChange: () => {},
-      onActiveToolConsumed: () => {},
-    });
+    bridgeRef.current = new GameBridge(
+      initialResume.progress,
+      {
+        onSelectTaskPin: () => {},
+        onSelectSpeciesObservation: () => {},
+        onRequestCustomizeSlot: () => {},
+        onOpenApiary: () => {},
+        onShowToast: () => {},
+        onBoardMoveResolved: () => {},
+        onBoardAnimationBusyChange: () => {},
+        onActiveToolConsumed: () => {},
+      },
+      initialResume.sceneMode,
+    );
   }
   const bridge = bridgeRef.current;
 
@@ -206,7 +211,12 @@ export default function App() {
         setHighlightedTaskId(taskId);
         setShowTasks(true);
       },
-      onSelectSpeciesObservation: (speciesId, observationId) => {
+      onSelectSpeciesObservation: (speciesId, observationId, isPendingObservation) => {
+        if (!isPendingObservation) {
+          setBiodexInitialSpecies(speciesId);
+          setShowBiodex(true);
+          return;
+        }
         const alreadyKnown = Boolean(progressRef.current.discoveredSpecies[speciesId]);
         setPendingSpeciesCard({ speciesId, observationId, isNewSpecies: !alreadyKnown });
       },
@@ -214,6 +224,7 @@ export default function App() {
         setCustomizingSlotId(slotId);
       },
       onOpenApiary: () => {
+        setApiaryInitialAction(null);
         setShowApiary(true);
       },
       onShowToast: showToast,
@@ -349,8 +360,16 @@ export default function App() {
         setDialogue(tx.task.dialogueAfter);
       }
 
-      if (tx.task.opensApiaryAction === 'harvest') {
-        window.setTimeout(() => setShowApiary(true), 900);
+      if (tx.task.opensApiaryAction === 'observe') {
+        window.setTimeout(() => {
+          setApiaryInitialAction('observe');
+          setShowApiary(true);
+        }, 700);
+      } else if (tx.task.opensApiaryAction === 'harvest') {
+        window.setTimeout(() => {
+          setApiaryInitialAction('harvest');
+          setShowApiary(true);
+        }, 700);
       }
     },
     [bridge, showToast],
@@ -452,11 +471,12 @@ export default function App() {
 
   const handleCompleteHarvest = useCallback(
     (labelId: HoneyJar['labelId'], title: string) => {
-      setProgress((prev) => {
-        const res = completeHoneyHarvest(prev, 'first_harvest', labelId, title);
-        return res.progress;
-      });
-      showToast('Ton premier pot de miel a rejoint l’étagère !');
+      const res = completeHoneyHarvest(progressRef.current, 'first_harvest', labelId, title);
+      setProgress(res.progress);
+      if (res.created) {
+        showToast('Ton premier pot de miel a rejoint l’étagère !');
+        setDialogue(CHAPTER_COMPLETE_DIALOGUE);
+      }
     },
     [showToast],
   );
@@ -473,25 +493,42 @@ export default function App() {
     (jsonText: string) => {
       const res = importProgressJson(jsonText);
       if (!res.progress) return { ok: false, error: res.error };
-      setProgress(res.progress);
-      setVictorySummary(null);
-      switchToMode('garden');
+      const resumed = resolveResumeState(res.progress);
+      setProgress(resumed.progress);
+      setVictorySummary(resumed.victorySummary);
+      setCustomizingSlotId(null);
+      setPendingSpeciesCard(null);
+      setDialogue(null);
+      setShowApiary(false);
+      setShowTasks(false);
+      setShowBiodex(false);
+      bridge.setLastGardenFocus(null);
+      bridge.syncProgress(resumed.progress);
+      switchToMode(resumed.sceneMode);
+      if (resumed.sceneMode === 'board' && resumed.progress.activeAttempt) {
+        bridge.loadBoard(resumed.progress.activeAttempt.board);
+      }
       return { ok: true };
     },
-    [switchToMode],
+    [bridge, switchToMode],
   );
 
   const handleResetSave = useCallback(() => {
-    clearSavedProgress();
+    const clearRes = clearSavedProgress();
+    if (!clearRes.ok && clearRes.error) {
+      setStorageError(clearRes.error);
+    }
     const fresh = createInitialProgress();
     setProgress(fresh);
     setVictorySummary(null);
     setCustomizingSlotId(null);
     setDialogue(INTRO_DIALOGUE);
     setShowSettings(false);
+    setSettingsOpenBackup(false);
+    bridge.setLastGardenFocus(null);
     switchToMode('garden');
     showToast('Partie réinitialisée.');
-  }, [switchToMode, showToast]);
+  }, [bridge, switchToMode, showToast]);
 
   const activeAttempt = progress.activeAttempt;
   const activeLevel = activeAttempt ? getLevelById(activeAttempt.levelId) : null;
@@ -505,6 +542,7 @@ export default function App() {
       {inTitle && (
         <TitleScreen
           hasExistingSave={
+            Boolean(progress.activeAttempt) ||
             Object.keys(progress.completedLevels).length > 0 ||
             Object.keys(progress.completedTasks).length > 0
           }
@@ -534,6 +572,7 @@ export default function App() {
           }}
           onOpenApiary={() => {
             sound.click();
+            setApiaryInitialAction(null);
             setShowApiary(true);
           }}
           onOpenWorldMap={() => {
@@ -542,6 +581,7 @@ export default function App() {
           }}
           onOpenSettings={() => {
             sound.click();
+            setSettingsOpenBackup(false);
             setShowSettings(true);
           }}
           onOpenLivesHelp={() => {
@@ -599,6 +639,13 @@ export default function App() {
           onFocusSlot={handleFocusSlot}
           onCompleteTask={handleCompleteTask}
           onGoPlayLevel={handlePlayNextLevel}
+          onOpenApiary={() => {
+            setShowTasks(false);
+            setApiaryInitialAction(
+              progress.completedTasks['A05'] && !progress.apiary.harvestCompleted ? 'harvest' : null,
+            );
+            setShowApiary(true);
+          }}
           onClose={() => setShowTasks(false)}
         />
       )}
@@ -629,9 +676,13 @@ export default function App() {
       {showApiary && (
         <ApiaryModal
           progress={progress}
+          initialAction={apiaryInitialAction}
           onMarkObserved={handleMarkColonyObserved}
           onCompleteHarvest={handleCompleteHarvest}
-          onClose={() => setShowApiary(false)}
+          onClose={() => {
+            setShowApiary(false);
+            setApiaryInitialAction(null);
+          }}
         />
       )}
 
@@ -662,6 +713,8 @@ export default function App() {
       {showSettings && (
         <SettingsModal
           progress={progress}
+          initialShowBackup={settingsOpenBackup}
+          storageError={storageError}
           onToggleSound={() =>
             setProgress((p) => ({ ...p, settings: { ...p.settings, soundEnabled: !p.settings.soundEnabled } }))
           }
@@ -671,7 +724,10 @@ export default function App() {
           onRefillLivesDemo={handleRefillLivesDemo}
           onImportSave={handleImportSave}
           onResetSave={handleResetSave}
-          onClose={() => setShowSettings(false)}
+          onClose={() => {
+            setShowSettings(false);
+            setSettingsOpenBackup(false);
+          }}
         />
       )}
 
@@ -713,7 +769,28 @@ export default function App() {
           />
         )}
 
-      {/* Quiet bottom-center toast banner */}
+      {/* Storage persistence warning banner (never lose in-memory progress silently) */}
+      {!inTitle && storageError && !showSettings && (
+        <div
+          role="alert"
+          data-testid="storage-error-banner"
+          className="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92vw] max-w-md px-3.5 py-2.5 rounded-2xl bg-[#6B2114]/95 border-2 border-[#F4BB42] text-[#FFF7E4] text-xs font-bold shadow-xl flex items-center justify-between gap-2.5"
+        >
+          <span className="leading-snug">{storageError}</span>
+          <button
+            type="button"
+            onClick={() => {
+              setSettingsOpenBackup(true);
+              setShowSettings(true);
+            }}
+            className="shrink-0 btn-game-gold px-2.5 py-1.5 rounded-xl text-[11px] font-extrabold cursor-pointer whitespace-nowrap"
+          >
+            Exporter ma sauvegarde
+          </button>
+        </div>
+      )}
+
+      {/* Quiet top-center toast banner */}
       {toast && (
         <div
           role="status"

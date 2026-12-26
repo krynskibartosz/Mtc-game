@@ -428,6 +428,147 @@ export function recordSpeciesObservation(
   };
 }
 
+export interface VictorySummary {
+  levelId: number;
+  score: number;
+  starsEarned: number;
+  coinsEarned: number;
+  isFirstClear: boolean;
+}
+
+/**
+ * Single authoritative initial/imported scene decision for both React and Phaser:
+ * - 'playing' or 'out_of_moves' resumes on 'board' (out_of_moves is never silently discarded).
+ * - 'lost' finalizes defeat cleanly and returns to 'garden'.
+ * - 'won' claims rewards ONCE if unclaimed (showing victory modal on 'board'), or clears an already-claimed
+ *   attempt and returns to 'garden' without ever double-crediting.
+ */
+export function resolveResumeState(
+  progress: GameProgress,
+  now: number = Date.now(),
+): {
+  progress: GameProgress;
+  sceneMode: 'garden' | 'board';
+  victorySummary: VictorySummary | null;
+} {
+  const synced = syncLifeRegen(progress, now);
+  const attempt = synced.activeAttempt;
+  if (!attempt) {
+    return { progress: synced, sceneMode: 'garden', victorySummary: null };
+  }
+
+  if (attempt.board.status === 'playing' || attempt.board.status === 'out_of_moves') {
+    return { progress: synced, sceneMode: 'board', victorySummary: null };
+  }
+
+  if (attempt.board.status === 'lost') {
+    const fin = finalizeFailedOrAbandonedAttempt(synced, now);
+    return { progress: fin.progress, sceneMode: 'garden', victorySummary: null };
+  }
+
+  // status === 'won'
+  if (!attempt.rewardClaimed) {
+    const claimed = claimLevelVictory(synced, now);
+    return {
+      progress: claimed.progress,
+      sceneMode: 'board',
+      victorySummary: {
+        levelId: attempt.levelId,
+        score: attempt.board.score,
+        starsEarned: claimed.starsEarned,
+        coinsEarned: claimed.coinsEarned,
+        isFirstClear: claimed.isFirstClear,
+      },
+    };
+  }
+
+  return {
+    progress: clearCompletedAttempt(synced),
+    sceneMode: 'garden',
+    victorySummary: null,
+  };
+}
+
+/**
+ * Chapter 1 is truly complete only when all 15 tasks are done AND the first honey harvest jar is recorded.
+ */
+export function isChapterOneComplete(progress: GameProgress): boolean {
+  return TASKS.every((t) => Boolean(progress.completedTasks[t.id])) && progress.apiary.harvestCompleted;
+}
+
+export interface WorldSpeciesPresence {
+  key: string;
+  speciesId: string;
+  observationId: string;
+  slotId: string;
+  offsetX: number;
+  offsetY: number;
+  isPendingObservation: boolean;
+  motionStyle: 'sway' | 'flutter' | 'hop' | 'crawl' | 'buzz';
+}
+
+function motionStyleForSpecies(speciesId: string, observationId: string): WorldSpeciesPresence['motionStyle'] {
+  if (observationId === 'paon_chenilles') return 'crawl';
+  if (speciesId === 'paon_du_jour') return 'flutter';
+  if (speciesId === 'abeille_mellifere' || speciesId === 'bourdon' || speciesId === 'osmie') return 'buzz';
+  if (speciesId === 'rougegorge' || speciesId === 'mesange' || speciesId === 'herisson') return 'hop';
+  if (speciesId === 'coccinelle') return 'crawl';
+  return 'sway';
+}
+
+/**
+ * Returns every living species currently inhabiting the restored garden, separating
+ * ongoing habitat presence from pending "new observation" markers.
+ * Handles Paon-du-jour's two life stages (caterpillars -> adult butterfly) cleanly.
+ */
+export function getWorldSpeciesPresence(progress: GameProgress): WorldSpeciesPresence[] {
+  const result: WorldSpeciesPresence[] = [];
+
+  for (const sp of SPECIES_LIST) {
+    const record = progress.discoveredSpecies[sp.id];
+    const observedIds = Array.isArray(record?.observationIds) ? record.observationIds : [];
+    const unlockedObs = sp.game.observations.filter((obs) => Boolean(progress.completedTasks[obs.requiredTaskId]));
+    if (unlockedObs.length === 0) continue;
+
+    if (sp.game.observations.length === 1) {
+      const obs = unlockedObs[0];
+      result.push({
+        key: `${sp.id}_${obs.id}`,
+        speciesId: sp.id,
+        observationId: obs.id,
+        slotId: obs.slotId,
+        offsetX: obs.offsetX,
+        offsetY: obs.offsetY,
+        isPendingObservation: !observedIds.includes(obs.id),
+        motionStyle: motionStyleForSpecies(sp.id, obs.id),
+      });
+    } else {
+      // Multi-stage species (Paon-du-jour: caterpillars at S01 -> adult butterfly at S02):
+      // Show every still-pending unlocked stage so no observation is missed,
+      // and always keep the latest unlocked stage alive in the garden after discovery.
+      const latestUnlocked = unlockedObs[unlockedObs.length - 1];
+      for (const obs of unlockedObs) {
+        const isPending = !observedIds.includes(obs.id);
+        const isLatestStage = obs.id === latestUnlocked.id;
+        if (isPending || isLatestStage) {
+          result.push({
+            key: `${sp.id}_${obs.id}`,
+            speciesId: sp.id,
+            observationId: obs.id,
+            slotId: obs.slotId,
+            offsetX: obs.offsetX,
+            offsetY: obs.offsetY,
+            isPendingObservation: isPending,
+            motionStyle: motionStyleForSpecies(sp.id, obs.id),
+          });
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
 /**
  * Returns all species observations currently available in the garden that haven't been tapped yet.
  */
@@ -438,29 +579,15 @@ export function getPendingWorldObservations(progress: GameProgress): Array<{
   offsetX: number;
   offsetY: number;
 }> {
-  const pending: Array<{
-    speciesId: string;
-    observationId: string;
-    slotId: string;
-    offsetX: number;
-    offsetY: number;
-  }> = [];
-
-  for (const sp of SPECIES_LIST) {
-    const record = progress.discoveredSpecies[sp.id];
-    for (const obs of sp.game.observations) {
-      if (!progress.completedTasks[obs.requiredTaskId]) continue;
-      if (record && record.observationIds.includes(obs.id)) continue;
-      pending.push({
-        speciesId: sp.id,
-        observationId: obs.id,
-        slotId: obs.slotId,
-        offsetX: obs.offsetX,
-        offsetY: obs.offsetY,
-      });
-    }
-  }
-  return pending;
+  return getWorldSpeciesPresence(progress)
+    .filter((p) => p.isPendingObservation)
+    .map(({ speciesId, observationId, slotId, offsetX, offsetY }) => ({
+      speciesId,
+      observationId,
+      slotId,
+      offsetX,
+      offsetY,
+    }));
 }
 
 export function markColonyObserved(progress: GameProgress): GameProgress {

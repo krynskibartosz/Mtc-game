@@ -4,17 +4,24 @@
  */
 export function SpeciesIllustration({
   speciesId,
+  observationId,
   discovered = true,
   className = 'w-full h-full',
 }: {
   speciesId: string;
+  observationId?: string;
   discovered?: boolean;
   className?: string;
 }) {
   const filterStyle = discovered ? undefined : { filter: 'brightness(0.18) sepia(0.35) opacity(0.38)' };
+  const isCaterpillarStage = speciesId === 'paon_du_jour' && observationId === 'paon_chenilles';
+  const gradId = `bg_${speciesId}_${observationId ?? 'default'}`;
 
   return (
-    <div className={`relative overflow-hidden select-none ${className}`}>
+    <div
+      className={`relative overflow-hidden select-none ${className}`}
+      data-species-stage={isCaterpillarStage ? 'paon_chenilles' : observationId ?? speciesId}
+    >
       <svg
         viewBox="0 0 240 160"
         className="w-full h-full object-cover"
@@ -22,12 +29,12 @@ export function SpeciesIllustration({
       >
         {/* Warm natural backdrop */}
         <defs>
-          <linearGradient id={`bg_${speciesId}`} x1="0" y1="0" x2="0" y2="1">
+          <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
             <stop offset="0%" stopColor={discovered ? '#E8F4D8' : '#E7DEC8'} />
             <stop offset="100%" stopColor={discovered ? '#CFE6BA' : '#D8CCB0'} />
           </linearGradient>
         </defs>
-        <rect width="240" height="160" fill={`url(#bg_${speciesId})`} />
+        <rect width="240" height="160" fill={`url(#${gradId})`} />
         {discovered && (
           <>
             <circle cx="195" cy="34" r="32" fill="#FFF7D0" opacity="0.55" />
@@ -137,7 +144,49 @@ export function SpeciesIllustration({
             </g>
           )}
 
-          {speciesId === 'paon_du_jour' && (
+          {speciesId === 'paon_du_jour' && isCaterpillarStage && (
+            <g>
+              {/* Serrated host nettle leaves */}
+              <path d="M28 128 Q116 98 214 116" stroke="#265E30" strokeWidth="6" fill="none" strokeLinecap="round" />
+              <path
+                d="M44 108 L64 82 L88 86 L112 72 L138 82 L166 78 L194 102 L168 124 L132 128 L94 126 L62 122 Z"
+                fill="#4C9645"
+                stroke="#1E4D26"
+                strokeWidth="3"
+                strokeLinejoin="round"
+              />
+              <path d="M56 106 Q116 98 184 102" stroke="#9ED876" strokeWidth="2.5" fill="none" />
+              {/* Pair of iconic black spiny white-speckled Aglais io caterpillars */}
+              {[
+                { cx: 102, cy: 92, rot: -10, scale: 1 },
+                { cx: 148, cy: 102, rot: 14, scale: 0.86 },
+              ].map((cat, cIdx) => (
+                <g key={cIdx} transform={`translate(${cat.cx},${cat.cy}) rotate(${cat.rot}) scale(${cat.scale})`}>
+                  {[-28, -17, -6, 5, 16, 26].map((sx, sIdx) => (
+                    <g key={sIdx}>
+                      {/* Branched dorsal spines */}
+                      <path
+                        d={`M${sx} -7 L${sx - 3} -16 M${sx} -7 L${sx + 3} -15`}
+                        stroke="#1D1B1A"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                      />
+                      {/* Velvety black body segment */}
+                      <ellipse cx={sx} cy={0} rx="7.5" ry="7" fill="#232022" stroke="#121012" strokeWidth="1.8" />
+                      {/* Fine white speckles characteristic of Paon-du-jour larvae */}
+                      <circle cx={sx - 2} cy={-2} r="1.15" fill="#FFFDF5" />
+                      <circle cx={sx + 2.2} cy={1.5} r="1.05" fill="#FFFDF5" />
+                    </g>
+                  ))}
+                  {/* Shiny black head capsule */}
+                  <circle cx="34" cy="1" r="6.5" fill="#18161A" stroke="#0C0A0D" strokeWidth="1.6" />
+                  <circle cx="36" cy="-1" r="1.4" fill="#FFFFFF" opacity="0.7" />
+                </g>
+              ))}
+            </g>
+          )}
+
+          {speciesId === 'paon_du_jour' && !isCaterpillarStage && (
             <g>
               {/* Forewings & hindwings */}
               <path d="M120 78 C78 24 32 34 40 78 C46 106 86 104 120 88 Z" fill="#C93326" stroke="#331610" strokeWidth="3.5" />

@@ -280,11 +280,26 @@ export function areAllGoalsComplete(state: BoardState): boolean {
   return state.goals.every((g) => g.current >= g.target);
 }
 
+function isSpecialSwapPair(a: CellPiece | null, b: CellPiece | null): boolean {
+  if (!a || !b) return false;
+  if (a.kind === 'capsule' || b.kind === 'capsule') return false;
+  return a.kind === 'bonus' || b.kind === 'bonus';
+}
+
+function hasMatchInvolvingCells(state: BoardState, a: CellCoord, b: CellCoord): boolean {
+  const groups = findMatchGroups(state);
+  return groups.some((g) =>
+    g.cells.some(
+      (pt) => (pt.row === a.row && pt.col === a.col) || (pt.row === b.row && pt.col === b.col),
+    ),
+  );
+}
+
 /**
  * Checks whether at least one legal move exists on a stable board:
  * - Any tappable area bonus (unroped)
- * - Any swappable bonus/sphere with an adjacent swappable cell
- * - Any adjacent swap creating a >=3 match
+ * - Any swappable bonus/sphere with an adjacent non-capsule swappable cell
+ * - Any adjacent swap creating a >=3 match involving at least one of the two moved cells
  */
 export function findAvailableMoves(state: BoardState): Array<{ type: 'tap_bonus' | 'swap'; a: CellCoord; b?: CellCoord }> {
   const moves: Array<{ type: 'tap_bonus' | 'swap'; a: CellCoord; b?: CellCoord }> = [];
@@ -308,25 +323,19 @@ export function findAvailableMoves(state: BoardState): Array<{ type: 'tap_bonus'
         const other = cells[n.row][n.col];
         if (!canSwapCell(other)) continue;
 
-        // Special swaps always legal (area bonus or sphere with any normal/bonus piece)
-        const aIsSpecial = cell.piece!.kind === 'bonus';
-        const bIsSpecial = other.piece!.kind === 'bonus';
-        if (aIsSpecial || bIsSpecial) {
-          // Avoid sphere+capsule or bonus+capsule unless it makes sense; allow bonus with normal/bonus
-          if (cell.piece!.kind !== 'capsule' && other.piece!.kind !== 'capsule') {
-            moves.push({ type: 'swap', a: { row: r, col: c }, b: n });
-            continue;
-          }
+        if (isSpecialSwapPair(cell.piece, other.piece)) {
+          moves.push({ type: 'swap', a: { row: r, col: c }, b: n });
+          continue;
         }
 
-        // Standard match check on temporary swap
+        // Standard match check on temporary swap (must involve at least one moved cell)
         if (isNormal(cell.piece) && isNormal(other.piece) && cell.piece.color === other.piece.color) {
           continue;
         }
         const temp = cell.piece;
         cell.piece = other.piece;
         other.piece = temp;
-        const hasMatch = findMatchGroups(state).length > 0;
+        const hasMatch = hasMatchInvolvingCells(state, { row: r, col: c }, n);
         other.piece = cell.piece;
         cell.piece = temp;
 
@@ -451,20 +460,37 @@ export function shuffleBoard(state: BoardState): boolean {
     }
   }
 
-  // Final deterministic fallback: re-color one conflicting cell safely if the existing color distribution is pathological
-  const groups = findMatchGroups(state);
-  for (const g of groups) {
-    const pt = g.cells[Math.floor(g.cells.length / 2)];
-    const cell = state.cells[pt.row][pt.col];
-    if (cell.active && cell.crateLayers === 0 && !cell.rope && isNormal(cell.piece)) {
-      const alt = state.colors.find((c) => c !== g.color && !makesMatchAt(pt.row, pt.col, c));
-      if (alt) {
-        cell.piece = { ...cell.piece, color: alt };
+  // Final deterministic fallback (bounded): re-color conflicting cells safely without reporting false success
+  for (let pass = 0; pass < 8; pass++) {
+    const groups = findMatchGroups(state);
+    if (groups.length === 0) break;
+    let changed = false;
+    for (const g of groups) {
+      for (const pt of g.cells) {
+        const cell = state.cells[pt.row][pt.col];
+        if (cell.active && cell.crateLayers === 0 && !cell.rope && isNormal(cell.piece)) {
+          const alt = state.colors.find((c) => c !== g.color && !makesMatchAt(pt.row, pt.col, c));
+          if (alt) {
+            cell.piece = { ...cell.piece, color: alt };
+            changed = true;
+            break;
+          }
+        }
       }
     }
+    if (!changed) break;
   }
 
-  return findAvailableMoves(state).length > 0;
+  // Only report true if BOTH stability (0 matches) and playability (>=1 legal move) hold
+  if (findMatchGroups(state).length === 0 && findAvailableMoves(state).length > 0) {
+    return true;
+  }
+
+  // Restore original pieces if repair failed within bounds so we never falsely claim success
+  for (let i = 0; i < slots.length; i++) {
+    state.cells[slots[i].row][slots[i].col].piece = pieces[i];
+  }
+  return false;
 }
 
 /**
@@ -578,8 +604,11 @@ export function createBoardFromLevel(level: LevelDefinition): BoardState {
     capsulesRemainingToSpawn,
   };
 
-  if (findAvailableMoves(state).length === 0) {
-    shuffleBoard(state);
+  if (findMatchGroups(state).length > 0 || findAvailableMoves(state).length === 0) {
+    const stabilized = shuffleBoard(state);
+    if (!stabilized) {
+      throw new Error(`Impossible de stabiliser la grille initiale du niveau ${level.id}.`);
+    }
   }
 
   return state;
@@ -722,12 +751,13 @@ function hitCellOnce(ctx: WaveEffectContext, coord: CellCoord, allowChainBonus: 
   if (!inBounds(state, coord.row, coord.col)) return;
   const k = keyOf(coord.row, coord.col);
   if (protectedAnchorKeys.has(k)) return;
+  // Once a crate layer or rope is damaged in this wave, protect the cell (and any newly freed piece) for the rest of the wave
+  if (damagedThisWave.has(k)) return;
 
   const cell = state.cells[coord.row][coord.col];
 
   // 1) Crate: take at most 1 layer damage per wave
   if (cell.crateLayers > 0) {
-    if (damagedThisWave.has(k)) return;
     damagedThisWave.add(k);
     cell.crateLayers = (cell.crateLayers - 1) as 0 | 1;
     state.score += 40;
@@ -740,7 +770,6 @@ function hitCellOnce(ctx: WaveEffectContext, coord: CellCoord, allowChainBonus: 
 
   // 2) Rope: cut rope once per wave, freeing the piece underneath without destroying it in the same wave
   if (cell.rope) {
-    if (damagedThisWave.has(k)) return;
     damagedThisWave.add(k);
     cell.rope = false;
     state.score += 35;
@@ -1299,9 +1328,8 @@ export function performSwap(prevState: BoardState, from: CellCoord, to: CellCoor
     return { valid: true, consumedMove: true, swapped: [from, to], waves, spawnedSphere, state };
   }
 
-  // Case 6: Standard swap -> must form at least one match of >= 3
-  const initialGroups = findMatchGroups(state);
-  if (initialGroups.length === 0) {
+  // Case 6: Standard swap -> must form at least one >=3 match involving at least one of the moved cells
+  if (!hasMatchInvolvingCells(state, from, to)) {
     return {
       valid: false,
       reason: 'Aucun alignement formé.',

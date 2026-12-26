@@ -3,18 +3,34 @@ import { GameBridge } from './bridge';
 import { ensureGameTextures } from './textureGenerator';
 import { GENERATED_IMAGES } from '../data/assetManifest';
 import { GARDEN_SLOTS, TASKS } from '../data/world';
-import { getAvailableTasks, getPendingWorldObservations, isZoneUnlocked } from '../core/progression';
+import {
+  getAvailableTasks,
+  getWorldSpeciesPresence,
+  isZoneUnlocked,
+  WorldSpeciesPresence,
+} from '../core/progression';
 import { GardenSlot, GameProgress } from '../core/types';
 import { sound } from './sound';
 
 const WORLD_W = 1600;
 const WORLD_H = 900;
 
+interface LivingSpeciesEntry {
+  container: Phaser.GameObjects.Container;
+  sprite: Phaser.GameObjects.Image;
+  glow?: Phaser.GameObjects.Arc;
+  baseX: number;
+  baseY: number;
+  phase: number;
+  motionStyle: WorldSpeciesPresence['motionStyle'];
+  isPending: boolean;
+}
+
 export class GardenScene extends Phaser.Scene {
   private bridge!: GameBridge;
   private slotSprites = new Map<string, Phaser.GameObjects.Image>();
   private taskPins = new Map<string, Phaser.GameObjects.Container>();
-  private speciesTokens = new Map<string, Phaser.GameObjects.Container>();
+  private speciesEntries = new Map<string, LivingSpeciesEntry>();
   private ambientActors: Array<{ obj: Phaser.GameObjects.Arc | Phaser.GameObjects.Image; baseX: number; baseY: number; phase: number; radiusX: number; radiusY: number; speed: number }> = [];
   private zoneVeils = new Map<string, Phaser.GameObjects.Container>();
   private lina!: Phaser.GameObjects.Image;
@@ -61,7 +77,10 @@ export class GardenScene extends Phaser.Scene {
       sprite.setDepth(slot.depth);
       sprite.setInteractive({ useHandCursor: true });
 
-      sprite.on('pointerdown', () => {
+      let pressedOnSlot = false;
+      sprite.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        pressedOnSlot = true;
         this.longPressTriggered = false;
         const prog = this.bridge.getProgress();
         const isRestored = slot.taskId ? Boolean(prog.completedTasks[slot.taskId]) : false;
@@ -70,7 +89,7 @@ export class GardenScene extends Phaser.Scene {
         if (isRestored && slot.variants && slot.variants.length > 0) {
           this.longPressTimer?.remove(false);
           this.longPressTimer = this.time.delayedCall(450, () => {
-            if (!this.isDragging) {
+            if (!this.isDragging && pressedOnSlot) {
               this.longPressTriggered = true;
               sound.click();
               this.bridge.getCallbacks().onRequestCustomizeSlot(slot.id);
@@ -79,22 +98,26 @@ export class GardenScene extends Phaser.Scene {
         }
       });
 
-      sprite.on('pointerup', () => {
+      sprite.on('pointerup', (pointer: Phaser.Input.Pointer) => {
         this.longPressTimer?.remove(false);
-        if (this.isDragging || this.longPressTriggered) return;
+        const wasPressed = pressedOnSlot;
+        pressedOnSlot = false;
+        if (!wasPressed || this.isDragging || this.longPressTriggered) return;
+        if (pointer.event && pointer.event.target !== this.game.canvas) return;
         this.handleSlotTap(slot);
       });
 
       sprite.on('pointerout', () => {
+        pressedOnSlot = false;
         this.longPressTimer?.remove(false);
       });
 
       this.slotSprites.set(slot.id, sprite);
     }
 
-    // Characters (small in-world sprites matching portraits)
-    this.lina = this.add.image(525, 650, 'char_lina').setDepth(42).setScale(0.84);
-    this.noe = this.add.image(1165, 295, 'char_noe').setDepth(42).setScale(0.84);
+    // Characters (painterly in-world sprites matching portraits)
+    this.lina = this.add.image(505, 665, 'char_lina').setDepth(42).setScale(0.86);
+    this.noe = this.add.image(1240, 415, 'char_noe').setDepth(42).setScale(0.86);
 
     // Subtle zone veils for still-locked zones (Zone 2 & Zone 3)
     this.createZoneVeil('coin_sauvage', 440, 295, 'Le coin sauvage', 'Termine le banc d’observation');
@@ -119,7 +142,7 @@ export class GardenScene extends Phaser.Scene {
     // Camera pan & zoom controls
     this.setupCameraControls();
     this.fitCameraToViewport();
-    this.centerOnZone('jardin_retrouve', false);
+    this.applyInitialCameraFocus();
 
     // Resize listener
     this.scale.on('resize', this.handleResize, this);
@@ -135,7 +158,13 @@ export class GardenScene extends Phaser.Scene {
       } else if (cmd.type === 'focus_slot') {
         const slot = GARDEN_SLOTS.find((s) => s.id === cmd.slotId);
         if (slot) {
-          this.cameras.main.pan(slot.x, slot.y, this.bridge.getProgress().settings.reducedMotion ? 10 : 480, 'Cubic.easeOut');
+          this.bridge.setLastGardenFocus({ x: slot.x, y: slot.y });
+          this.cameras.main.pan(
+            slot.x,
+            slot.y,
+            this.bridge.getProgress().settings.reducedMotion ? 10 : 480,
+            'Cubic.easeOut',
+          );
         }
       } else if (cmd.type === 'celebrate_task') {
         this.playTaskAnimation(cmd.taskId, cmd.slotId);
@@ -143,9 +172,49 @@ export class GardenScene extends Phaser.Scene {
     });
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.saveCurrentCameraFocus();
       this.scale.off('resize', this.handleResize, this);
       this.unsubscribe?.();
     });
+  }
+
+  private saveCurrentCameraFocus() {
+    const cam = this.cameras?.main;
+    if (!cam) return;
+    this.bridge.setLastGardenFocus({
+      x: Math.round(cam.midPoint.x),
+      y: Math.round(cam.midPoint.y),
+    });
+  }
+
+  private applyInitialCameraFocus() {
+    const cam = this.cameras.main;
+    const savedFocus = this.bridge.getLastGardenFocus();
+    if (savedFocus) {
+      cam.centerOn(savedFocus.x, savedFocus.y);
+      return;
+    }
+
+    // Center directly on the first actionable task (e.g., J01 passage on fresh start)
+    // so both mobile (375px) and desktop immediately frame the next objective and Lina.
+    const progress = this.bridge.getProgress();
+    const available = getAvailableTasks(progress);
+    const firstTask = available[0];
+    if (firstTask) {
+      const slot = GARDEN_SLOTS.find((s) => s.id === firstTask.slotId);
+      if (slot) {
+        const focusX = firstTask.id === 'J01' ? slot.x + 36 : slot.x;
+        const focusY = firstTask.id === 'J01' ? slot.y - 36 : slot.y;
+        cam.centerOn(focusX, focusY);
+        this.bridge.setLastGardenFocus({ x: focusX, y: focusY });
+        return;
+      }
+    }
+
+    // Fallback when all 15 tasks are done: frame the apiary/garden overview
+    const fallback = progress.completedTasks['A03'] ? { x: 1170, y: 330 } : { x: 760, y: 600 };
+    cam.centerOn(fallback.x, fallback.y);
+    this.bridge.setLastGardenFocus(fallback);
   }
 
   private createZoneVeil(zoneId: string, x: number, y: number, title: string, hint: string) {
@@ -273,39 +342,101 @@ export class GardenScene extends Phaser.Scene {
       container.add([pinImg, costBadge]);
       container.setSize(68, 86);
       container.setInteractive({ useHandCursor: true });
-      container.on('pointerup', () => {
-        if (this.isDragging) return;
+      let pressedPin = false;
+      container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        pressedPin = true;
+      });
+      container.on('pointerout', () => {
+        pressedPin = false;
+      });
+      container.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+        const wasPressed = pressedPin;
+        pressedPin = false;
+        if (!wasPressed || this.isDragging) return;
+        if (pointer.event && pointer.event.target !== this.game.canvas) return;
         sound.click();
         this.bridge.getCallbacks().onSelectTaskPin(task.id);
       });
       this.taskPins.set(task.id, container);
     }
 
-    // Rebuild pending & discovered species world tokens
-    for (const tok of this.speciesTokens.values()) tok.destroy();
-    this.speciesTokens.clear();
+    // Rebuild living species presence in habitats (both pending observations AND already discovered species!)
+    for (const entry of this.speciesEntries.values()) entry.container.destroy();
+    this.speciesEntries.clear();
 
-    const pendingObs = getPendingWorldObservations(progress);
-    for (const obs of pendingObs) {
-      const slot = GARDEN_SLOTS.find((s) => s.id === obs.slotId);
-      if (!slot) continue;
-      const x = slot.x + obs.offsetX;
-      const y = slot.y + obs.offsetY;
-      const container = this.add.container(x, y).setDepth(65);
-      const glow = this.add.circle(0, 0, 28, 0x5caeb4, 0.32);
-      const tokenKey = `world_${obs.speciesId}`;
-      const spImg = this.add.image(0, 0, this.textures.exists(tokenKey) ? tokenKey : 'pin_species').setScale(0.82);
-      const pinBadge = this.add.image(20, -24, 'pin_species').setScale(0.42);
-      container.add([glow, spImg, pinBadge]);
-      container.setSize(64, 64);
+    const livingSpecies = getWorldSpeciesPresence(progress);
+    livingSpecies.forEach((presence, index) => {
+      const slot = GARDEN_SLOTS.find((s) => s.id === presence.slotId);
+      if (!slot) return;
+      const x = slot.x + presence.offsetX;
+      const y = slot.y + presence.offsetY;
+      // Pending observations float slightly higher in depth so the binocular marker is always crisp
+      const container = this.add.container(x, y).setDepth(presence.isPendingObservation ? 65 : 52);
+
+      const obsStageKey = `world_${presence.observationId}`;
+      const baseSpeciesKey = `world_${presence.speciesId}`;
+      const textureKey = this.textures.exists(obsStageKey)
+        ? obsStageKey
+        : this.textures.exists(baseSpeciesKey)
+          ? baseSpeciesKey
+          : 'pin_species';
+
+      let glow: Phaser.GameObjects.Arc | undefined;
+      const children: Phaser.GameObjects.GameObject[] = [];
+
+      if (presence.isPendingObservation) {
+        glow = this.add.circle(0, 0, 28, 0x5caeb4, 0.34);
+        children.push(glow);
+      }
+
+      const spImg = this.add
+        .image(0, 0, textureKey)
+        .setScale(presence.isPendingObservation ? 0.84 : 0.72);
+      children.push(spImg);
+
+      if (presence.isPendingObservation) {
+        const pinBadge = this.add.image(20, -24, 'pin_species').setScale(0.42);
+        children.push(pinBadge);
+      }
+
+      container.add(children);
+      container.setSize(62, 62);
       container.setInteractive({ useHandCursor: true });
-      container.on('pointerup', () => {
-        if (this.isDragging) return;
-        sound.discover();
-        this.bridge.getCallbacks().onSelectSpeciesObservation(obs.speciesId, obs.observationId);
+      let pressedSpecies = false;
+      container.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
+        if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        pressedSpecies = true;
       });
-      this.speciesTokens.set(`${obs.speciesId}_${obs.observationId}`, container);
-    }
+      container.on('pointerout', () => {
+        pressedSpecies = false;
+      });
+      container.on('pointerup', (pointer: Phaser.Input.Pointer) => {
+        const wasPressed = pressedSpecies;
+        pressedSpecies = false;
+        if (!wasPressed || this.isDragging) return;
+        if (pointer.event && pointer.event.target !== this.game.canvas) return;
+        if (presence.isPendingObservation) {
+          sound.discover();
+        } else {
+          sound.click();
+        }
+        this.bridge
+          .getCallbacks()
+          .onSelectSpeciesObservation(presence.speciesId, presence.observationId, presence.isPendingObservation);
+      });
+
+      this.speciesEntries.set(presence.key, {
+        container,
+        sprite: spImg,
+        glow,
+        baseX: x,
+        baseY: y,
+        phase: index * 1.15,
+        motionStyle: presence.motionStyle,
+        isPending: presence.isPendingObservation,
+      });
+    });
   }
 
   private playTaskAnimation(taskId: string, slotId: string) {
@@ -314,7 +445,8 @@ export class GardenScene extends Phaser.Scene {
     const reduced = this.bridge.getProgress().settings.reducedMotion;
     const task = TASKS.find((t) => t.id === taskId);
 
-    // Pan camera smoothly to the transformed slot
+    // Pan camera smoothly to the transformed slot & remember focus
+    this.bridge.setLastGardenFocus({ x: slot.x, y: slot.y });
     this.cameras.main.pan(slot.x, slot.y, reduced ? 10 : 450, 'Cubic.easeOut');
 
     // Move Lina (or Noé for apiary tasks) near the slot
@@ -339,7 +471,7 @@ export class GardenScene extends Phaser.Scene {
         ease: 'Back.easeOut',
       });
 
-      // Sobriety petal/leaf sparkle burst (10 pooled circles, auto-cleaned)
+      // Sobriety petal/leaf sparkle burst (12 pooled circles, auto-cleaned)
       const colors = [0xfff1d0, 0xf4bb42, 0x87ba48, 0xed765c];
       for (let i = 0; i < 12; i++) {
         const angle = (i * Math.PI * 2) / 12;
@@ -358,21 +490,6 @@ export class GardenScene extends Phaser.Scene {
     }
   }
 
-  private centerOnZone(zoneId: string, animate = true) {
-    const cam = this.cameras.main;
-    const target =
-      zoneId === 'coin_sauvage'
-        ? { x: 440, y: 310 }
-        : zoneId === 'petit_rucher'
-          ? { x: 1170, y: 330 }
-          : { x: 760, y: 600 };
-    if (animate) {
-      cam.pan(target.x, target.y, 500, 'Cubic.easeOut');
-    } else {
-      cam.centerOn(target.x, target.y);
-    }
-  }
-
   private fitCameraToViewport() {
     const cam = this.cameras.main;
     const minZoomX = this.scale.width / WORLD_W;
@@ -385,6 +502,10 @@ export class GardenScene extends Phaser.Scene {
 
   private handleResize() {
     this.fitCameraToViewport();
+    const saved = this.bridge.getLastGardenFocus();
+    if (saved) {
+      this.cameras.main.centerOn(saved.x, saved.y);
+    }
   }
 
   private setupCameraControls() {
@@ -413,6 +534,9 @@ export class GardenScene extends Phaser.Scene {
     });
 
     this.input.on('pointerup', () => {
+      if (this.isDragging) {
+        this.saveCurrentCameraFocus();
+      }
       this.time.delayedCall(20, () => {
         this.isDragging = false;
       });
@@ -423,6 +547,7 @@ export class GardenScene extends Phaser.Scene {
       const maxZoom = Math.max(minZoom * 1.85, 1.65);
       const nextZoom = Phaser.Math.Clamp(cam.zoom - dy * 0.0008, minZoom, maxZoom);
       cam.setZoom(nextZoom);
+      this.saveCurrentCameraFocus();
     });
   }
 
@@ -438,14 +563,35 @@ export class GardenScene extends Phaser.Scene {
       idx++;
     }
 
-    // Gentle pulsing on species discovery tokens
-    for (const tok of this.speciesTokens.values()) {
-      const glow = tok.list[0] as Phaser.GameObjects.Arc | undefined;
-      if (glow) {
-        const s = 1 + Math.sin(this.elapsed * 3.6 + idx) * 0.14;
-        glow.setScale(s);
+    // Living species habitat motion (subtle, species-appropriate, calm)
+    for (const entry of this.speciesEntries.values()) {
+      const t = this.elapsed + entry.phase;
+      if (entry.glow) {
+        entry.glow.setScale(1 + Math.sin(t * 3.5) * 0.14);
       }
-      idx++;
+      switch (entry.motionStyle) {
+        case 'flutter':
+          entry.container.x = entry.baseX + Math.sin(t * 1.45) * 11;
+          entry.container.y = entry.baseY + Math.sin(t * 2.9) * 6;
+          entry.sprite.setRotation(Math.sin(t * 4.2) * 0.12);
+          break;
+        case 'buzz':
+          entry.container.x = entry.baseX + Math.cos(t * 2.1) * 9;
+          entry.container.y = entry.baseY + Math.sin(t * 3.4) * 5;
+          break;
+        case 'hop': {
+          const hop = Math.max(0, Math.sin(t * 2.4));
+          entry.container.y = entry.baseY - hop * hop * 5;
+          break;
+        }
+        case 'crawl':
+          entry.container.x = entry.baseX + Math.sin(t * 0.85) * 4.5;
+          entry.sprite.setRotation(Math.sin(t * 1.6) * 0.05);
+          break;
+        case 'sway':
+          entry.sprite.setRotation(Math.sin(t * 1.35) * 0.06);
+          break;
+      }
     }
 
     // Ambient sunlit motes

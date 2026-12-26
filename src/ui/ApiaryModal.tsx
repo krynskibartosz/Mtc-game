@@ -7,6 +7,7 @@ import { sound } from '../game/sound';
 
 interface ApiaryModalProps {
   progress: GameProgress;
+  initialAction?: 'observe' | 'harvest' | null;
   onMarkObserved: () => void;
   onCompleteHarvest: (labelId: HoneyJar['labelId'], title: string) => void;
   onClose: () => void;
@@ -25,18 +26,24 @@ const LABELS: Array<{
 
 export function ApiaryModal({
   progress,
+  initialAction = null,
   onMarkObserved,
   onCompleteHarvest,
   onClose,
 }: ApiaryModalProps) {
   const canHarvest = Boolean(progress.completedTasks['A05']) && !progress.apiary.harvestCompleted;
-  const [harvestStep, setHarvestStep] = useState<'overview' | 'frame' | 'extract' | 'label'>('overview');
+  const [harvestStep, setHarvestStep] = useState<'overview' | 'frame' | 'extract' | 'label'>(
+    initialAction === 'harvest' && canHarvest ? 'frame' : 'overview',
+  );
   const [extractPct, setExtractPct] = useState(0);
   const [chosenLabel, setChosenLabel] = useState<HoneyJar['labelId']>('premier_rucher');
+  const [justObserved, setJustObserved] = useState(false);
 
-  const colonyStatus = progress.completedTasks['A04']
-    ? 'Active et calme'
-    : 'Installation récente';
+  const colonyStatus = progress.apiary.colonyObserved
+    ? 'Observée · Active et calme'
+    : progress.completedTasks['A04']
+      ? 'Prête à être observée sur la planche d’envol'
+      : 'Installation récente';
   const floraStatus = progress.completedTasks['A02']
     ? 'Abondantes (partagées avec bourdons et osmies)'
     : 'À enrichir autour du rucher';
@@ -49,6 +56,7 @@ export function ApiaryModal({
   const handleStartObserve = () => {
     sound.discover();
     onMarkObserved();
+    setJustObserved(true);
   };
 
   const handleTapFrame = () => {
@@ -69,6 +77,10 @@ export function ApiaryModal({
   };
 
   const handleFinishJar = () => {
+    if (!canHarvest) {
+      setHarvestStep('overview');
+      return;
+    }
     const meta = LABELS.find((l) => l.id === chosenLabel) ?? LABELS[0];
     sound.victory();
     onCompleteHarvest(chosenLabel, `Miel · ${meta.title}`);
@@ -112,6 +124,20 @@ export function ApiaryModal({
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {harvestStep === 'overview' && (
             <>
+              {/* Highlighted observation prompt when opened from A04 */}
+              {initialAction === 'observe' && !progress.apiary.colonyObserved && progress.completedTasks['A03'] && (
+                <div className="rounded-2xl p-3.5 bg-[#EEF7E6] border-2 border-[#87BA48] text-xs font-semibold text-[#214F32]">
+                  Noé t’invite à observer calmement le va-et-vient des butineuses sur la planche d’envol avant la première récolte.
+                </div>
+              )}
+
+              {justObserved && (
+                <div className="rounded-2xl p-3.5 bg-[#EEF7E6] border-2 border-[#87BA48] text-xs font-bold text-[#214F32] flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#246A43] shrink-0" />
+                  <span>Observation enregistrée : les butineuses rapportent un pollen abondant et la colonie est sereine.</span>
+                </div>
+              )}
+
               {/* Exactly 3 accessible qualitative indicators per Section 13 */}
               <div className="grid grid-cols-1 gap-2.5">
                 <div className="rounded-2xl p-3.5 bg-[#FFFDF5] border border-[#E2C896] flex items-center gap-3">
@@ -145,7 +171,9 @@ export function ApiaryModal({
                   <button
                     type="button"
                     onClick={handleStartObserve}
-                    className="btn-game-cream flex-1 py-3 px-4 rounded-2xl text-sm font-extrabold min-h-[48px] cursor-pointer"
+                    className={`${
+                      initialAction === 'observe' ? 'btn-game-green' : 'btn-game-cream'
+                    } flex-1 py-3 px-4 rounded-2xl text-sm font-extrabold min-h-[48px] cursor-pointer`}
                   >
                     Observer la planche d’envol
                   </button>
@@ -156,6 +184,7 @@ export function ApiaryModal({
                     type="button"
                     onClick={() => {
                       sound.click();
+                      setExtractPct(0);
                       setHarvestStep('frame');
                     }}
                     className="btn-game-gold flex-1 py-3 px-4 rounded-2xl text-sm font-extrabold min-h-[48px] cursor-pointer"

@@ -6,6 +6,8 @@ import { ASSET_MANIFEST } from '../data/assetManifest';
 
 interface SettingsModalProps {
   progress: GameProgress;
+  initialShowBackup?: boolean;
+  storageError?: string | null;
   onToggleSound: () => void;
   onToggleReducedMotion: () => void;
   onRefillLivesDemo: () => void;
@@ -16,6 +18,8 @@ interface SettingsModalProps {
 
 export function SettingsModal({
   progress,
+  initialShowBackup = false,
+  storageError = null,
   onToggleSound,
   onToggleReducedMotion,
   onRefillLivesDemo,
@@ -23,9 +27,11 @@ export function SettingsModal({
   onResetSave,
   onClose,
 }: SettingsModalProps) {
-  const [showBackup, setShowBackup] = useState(false);
+  const [showBackup, setShowBackup] = useState(initialShowBackup || Boolean(storageError));
   const [showManifest, setShowManifest] = useState(false);
-  const [importText, setImportText] = useState('');
+  const [importText, setImportText] = useState(() =>
+    initialShowBackup || storageError ? exportProgressJson(progress) : '',
+  );
   const [feedback, setFeedback] = useState<{ kind: 'ok' | 'err'; msg: string } | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
 
@@ -131,6 +137,11 @@ export function SettingsModal({
 
             {showBackup && (
               <div className="space-y-2 pt-1">
+                {storageError && (
+                  <div className="p-2.5 rounded-xl bg-[#FDECE8] border border-[#ED765C] text-xs font-bold text-[#7A2012]">
+                    {storageError} Copie ce JSON pour conserver ta progression en mémoire.
+                  </div>
+                )}
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
